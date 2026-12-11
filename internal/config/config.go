@@ -232,6 +232,8 @@ func applyDefaults(cfg *Config) {
 		cfg.Sessions.Dir = ""
 	}
 
+	cfg.Dashboard.ApplyDefaults()
+
 	cfg.Compaction.Normalize()
 	cfg.Compaction.ApplyDefaults()
 

@@ -206,6 +206,12 @@ function pressEscape(
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 50)));
 
+// A screen of the rail is a lazy chunk: under a full parallel run the module
+// can take longer to load than the one-second default of findBy*, so the wait
+// is explicit. The assertion stays the same - the screen must appear.
+const findScreen = (testId: string) =>
+  screen.findByTestId(testId, {}, { timeout: 5000 });
+
 async function backInChat(screenTestId: string) {
   await waitFor(() => expect(screen.queryByTestId(screenTestId)).toBeNull());
   await waitFor(() => expect(window.location.hash).toBe(`#/s/${SID}`));
@@ -400,6 +406,7 @@ const RAIL_SCREEN_PAGES: Record<
   { href: string; testId: string }
 > = {
   statistics: { href: "#/statistics", testId: "statistics-view" },
+  dashboard: { href: "#/dashboard", testId: "dashboard-view" },
   history: { href: appNavHrefHistory(), testId: "sessions" },
   scheduler: { href: appNavHrefScheduler(), testId: "scheduler-drawer" },
   swarm: { href: appNavHrefSwarm(), testId: "swarm-view" },
@@ -414,7 +421,7 @@ test("every screen of the rail closes on Escape and gives the address back to th
     await screen.findByTestId("nav-settings");
     history.replaceState(null, "", `/${page.href}`);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
-    await screen.findByTestId(page.testId);
+    await findScreen(page.testId);
     // What the screen reads on opening is in (the reader moves on to its
     // first page): the operator presses Escape on a screen they see.
     await settle();
@@ -438,7 +445,7 @@ test("every screen of the rail dims the chat and closes on a click beside it", a
     await screen.findByTestId("nav-settings");
     history.replaceState(null, "", `/${page.href}`);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
-    await screen.findByTestId(page.testId);
+    await findScreen(page.testId);
     await settle();
     const backdrop = document.querySelector(".backdrop.is-open");
     expect(backdrop, id).not.toBeNull();
@@ -470,6 +477,20 @@ test("the backdrop takes the swarm screen down too", async () => {
   await screen.findByTestId("swarm-view");
   fireEvent.click(document.querySelector(".backdrop.is-open")!);
   await backInChat("swarm-view");
+});
+
+// The dashboard is a screen of the rail, not a window over the chat: nothing
+// of the chat is rendered under it (the operator saw it through the board).
+test("the dashboard owns its route: the chat is not rendered under it", async () => {
+  mountInChat();
+  await screen.findByTestId("chat-screen-stub");
+  history.replaceState(null, "", "/#/dashboard");
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  await screen.findByTestId("dashboard-view");
+  expect(screen.queryByTestId("chat-screen-stub")).toBeNull();
+  pressEscape();
+  await backInChat("dashboard-view");
+  expect(screen.getByTestId("chat-screen-stub")).toBeTruthy();
 });
 
 test("on a relay the swarm is home: Escape leaves it, and closes what opened over it", async () => {

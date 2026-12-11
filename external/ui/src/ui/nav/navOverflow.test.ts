@@ -8,6 +8,7 @@ const everything: NavItemId[] = [
   "docs",
   "extensions",
   "statistics",
+  "dashboard",
   "settings",
   "environment",
   "signOut",
@@ -29,6 +30,7 @@ describe("splitNavItems", () => {
     expect(splitNavItems(everything).menu).toEqual([
       "extensions",
       "docs",
+      "dashboard",
       "statistics",
       "settings",
       "signOut",

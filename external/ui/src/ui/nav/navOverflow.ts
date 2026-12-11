@@ -11,6 +11,7 @@
  */
 export type NavItemId =
   | "statistics"
+  | "dashboard"
   | "history"
   | "scheduler"
   | "swarm"
@@ -30,6 +31,7 @@ export const NAV_BAR: readonly NavItemId[] = [
 export const NAV_MENU_ORDER: readonly NavItemId[] = [
   "extensions",
   "docs",
+  "dashboard",
   "statistics",
   "settings",
   "signOut",
