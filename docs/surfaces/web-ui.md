@@ -775,6 +775,18 @@ Session delete UX
 - If the deleted session **is** the one currently shown, navigate to **new chat** (empty start screen, session hash cleared), **close** the History drawer, and clear composer-related state as for a normal home transition.
 - Deleting more than one conversation at a time, and reading what each one cost, is **Settings -> Sessions** (below). History stays the place to *open* a session.
 
+## Session dashboard
+
+`#/dashboard` opens the dashboard of the rail: every session of the server the page talks to, in four columns - **Working**, **Waiting**, **Error** and **Done** - with the usage of the configured providers above them.
+
+- A session is **waiting** when a permission or question prompt holds it, **working** while its turn or a background task runs, in **error** when its latest outcome failed and nothing runs there now, and **done** otherwise. A prompt wins over the turn it keeps open, so a session blocked on you is never shown as working.
+- The **Done** column keeps the sessions finished within `dashboard.idle_window_hours` (24 hours by default). An unread finished session carries a dot.
+- A card opens its chat and shows the model, the project folder, the progress of its todo checklist and the elapsed time of a running turn.
+- The provider strip reads nothing until you press refresh: each node has its own accounts, and the call reaches the providers.
+- **Create chat** opens the ordinary new-chat composer in a dialog; it is the same form as the start screen.
+- The screen refreshes every 10 seconds while the tab is visible.
+- `dashboard.enable: false` hides the rail item; the screen then only offers to turn it back on in Settings.
+
 ## Settings: session management
 
 ![The session management table with the open conversation protected](../assets/sessions-management-table-dark-1280.png)

@@ -166,6 +166,9 @@ import {
 import { setHostShell } from "./chat/hostShell";
 import { NavRail } from "./nav/NavRail";
 const StatisticsView = lazy(() => import("./statistics/StatisticsView"));
+const DashboardView = lazy(() => import("./dashboard/DashboardView"));
+import { refreshDashboardConfig, useDashboardConfig } from "./dashboard/config";
+import type { NewChatComposer } from "./dashboard/types";
 import {
   phoneMaxWidthMediaQuery,
   shellStackMaxWidthMediaQuery,
@@ -316,6 +319,7 @@ import {
   stripHistorySidebarFromHash,
   appNavHrefSwarm,
   appNavHrefDocs,
+  appNavHrefDashboard,
   setDocsHash,
 } from "./scheduler/hashRoute";
 import { DocsView } from "./docs/DocsView";
@@ -1462,6 +1466,11 @@ export function App() {
     initialRoute.branch === "statistics",
   );
   const statisticsReturnHashRef = useRef("");
+  const [dashboardRoute, setDashboardRoute] = useState(
+    () => initialRoute.branch === "dashboard",
+  );
+  const dashboardReturnHashRef = useRef("");
+  const dashboardConfig = useDashboardConfig();
   const [swarmRoute, setSwarmRoute] = useState(
     () => initialRoute.branch === "swarm",
   );
@@ -3022,11 +3031,22 @@ export function App() {
   const applyLocationHash = useCallback(() => {
     const p = parseAppHash();
     setStatisticsRoute(p.branch === "statistics");
+    setDashboardRoute(p.branch === "dashboard");
     // The Files and the edits windows have addresses of their own; any other
     // one puts them away.
     if (!(p.branch === "session" && p.filesOpen)) setFilesOpen(false);
     if (!(p.branch === "session" && p.editsOpen)) setChangesViewerOpen(false);
     if (p.branch === "statistics") {
+      setDocsRoute(null);
+      setSwarmRoute(false);
+      setSettingsRoute(false);
+      setSchedulerOpen(false);
+      setSchedulerEditor(null);
+      setSessionsOpen(false);
+      if (isStackedShell()) setTasksOpen(false);
+      return;
+    }
+    if (p.branch === "dashboard") {
       setDocsRoute(null);
       setSwarmRoute(false);
       setSettingsRoute(false);
@@ -4109,6 +4129,7 @@ export function App() {
       noteSettingsConfigReloaded();
       extensions?.runtime.events.emit("configReloaded", {});
       void refreshConfiguredRemotes();
+      void refreshDashboardConfig();
     },
     // A session is shared: this is what someone else queued, in another
     // browser or from a console attached over --remote.
@@ -8186,6 +8207,7 @@ export function App() {
     (schedulerOpen && schedulerHttpLinked === true) ||
     settingsRoute ||
     statisticsRoute ||
+    dashboardRoute ||
     swarmRoute ||
     docsRoute !== null;
 
@@ -8363,8 +8385,115 @@ export function App() {
       (sessionId.trim() ? `#/s/${encodeURIComponent(sessionId.trim())}` : "#/");
     statisticsReturnHashRef.current = "";
   };
+  const openDashboard = () => {
+    if (parseAppHash().branch !== "dashboard")
+      dashboardReturnHashRef.current = window.location.hash;
+    window.location.hash = appNavHrefDashboard();
+  };
+  const closeDashboard = () => {
+    setDashboardRoute(false);
+    window.location.hash =
+      dashboardReturnHashRef.current ||
+      (sessionId.trim() ? `#/s/${encodeURIComponent(sessionId.trim())}` : "#/");
+    dashboardReturnHashRef.current = "";
+  };
+  // The two handlers the start screen's composer shares with the dashboard's
+  // new-chat dialog: the same command opens the MCP settings and refreshes
+  // the context ring wherever the form is rendered.
+  const openMcpSettings = () => {
+    setDraft("");
+    setSchedulerOpen(false);
+    setSchedulerEditor(null);
+    setTasksOpen(false);
+    setSessionsOpen(false);
+    setSettingsSectionHash(MCP_SECTION_ID);
+  };
+  const refreshContextRing = () => {
+    const sid = sessionId.trim();
+    if (sid) {
+      void refreshSessionStats(sid);
+    }
+  };
+  // The start screen's composer, handed to the dashboard's new-chat dialog:
+  // the very form the home hero renders (chat/HeroComposer), with the same
+  // props and handlers, so the dialog never keeps a second, thinner form.
+  // It starts a new chat, so its workspace is picked freely, its context ring
+  // is idle and its permission chip begins at the start screen's mode.
+  const dashboardComposer: NewChatComposer = {
+    value: draft,
+    attachedFiles: composerFiles,
+    onAttachedFilesChange: setComposerFiles,
+    focusEpoch: heroHomeGeneration,
+    workspacePath: chatWorkspace,
+    contextIdle: true,
+    mode,
+    modes: profileModes,
+    tokenUsage,
+    providerUsage: providerUsageState.usage ?? null,
+    ...(contextPct !== undefined ? { contextPct } : {}),
+    ...(maxContextTokens !== undefined ? { maxContextTokens } : {}),
+    contextBreakdown,
+    compactionSettings,
+    onContextCompacted: () => {
+      const sid = sessionId.trim();
+      if (sid) {
+        void loadMessages(sid, { freshLoad: true });
+        void refreshSessionStats(sid);
+      }
+    },
+    ...(llmModelIds.length > 0
+      ? {
+          llmModels: llmModelIds,
+          llmModel,
+          onLlmModelChange,
+          llmModelMultimodal,
+          llmReasoningLevelsByModel,
+          ...(llmReasoningLevels.length > 0
+            ? { llmReasoningLevels, llmReasoning, onLlmReasoningChange }
+            : {}),
+        }
+      : {}),
+    onModeChange: (value) => {
+      setMode(value);
+      writeChatModeCookie(value);
+    },
+    permissionMode: startPermissionMode,
+    configuredPermissionMode: shownConfiguredPermissionMode,
+    onPermissionModeChange,
+    serviceTierControl,
+    ...(toolsetControl ? { toolsetControl } : {}),
+    ...(settingsOverrides ? { settingsOverrides } : {}),
+    onDocsCommand: openDocsCommand,
+    onMCPCommand: openMcpSettings,
+    onContextRingOpen: refreshContextRing,
+    ...(knownSkillNames.size > 0 ? { knownSkillNames } : {}),
+    workspaceCtx,
+    worktreePref,
+    workspaceLocked: false,
+    onWorkspacePickFolder: (path: string) => void switchWorkspace({ path }),
+    onWorkspacePickBranch: (branch: string, worktree: boolean) =>
+      void switchWorkspace({ branch, worktree }),
+    onWorkspaceCreateBranch: createWorkspaceBranch,
+    onWorkspaceRefreshBranches: refreshWorkspaceBranches,
+    onWorktreeToggle: () =>
+      setWorktreePref((v) => {
+        writeWorktreePref(!v);
+        return !v;
+      }),
+    onChange: setDraft,
+    onSend: (text, files) => {
+      setDraft("");
+      setRewindUndo(null);
+      setRewindUndoDismissed("");
+      void streamResponses(text, {
+        restoreOnRefusal: true,
+        ...(files ? { files } : {}),
+      });
+    },
+  };
   useRailScreenEscape({
     statistics: { open: statisticsRoute, close: closeStatistics },
+    dashboard: { open: dashboardRoute, close: closeDashboard },
     history: { open: sessionsOpen, close: sessionPanelShared.onClose },
     scheduler: {
       open: schedulerOpen && schedulerHttpLinked === true,
@@ -8771,6 +8900,8 @@ export function App() {
           ? { onOpenStatistics: openStatistics }
           : {})}
         statisticsOpen={statisticsRoute}
+        {...(dashboardConfig.enabled ? { onOpenDashboard: openDashboard } : {})}
+        dashboardOpen={dashboardRoute}
         // A relay has no chat to start: its home is the map, and the brand
         // leads there as it leads an agent's page to a new chat.
         onNewChat={atSwarmRoot ? openSwarmFromNav : goHome}
@@ -8788,7 +8919,11 @@ export function App() {
         // the map is what is on screen, whichever address shows it.
         swarmOpen={
           swarmRoute ||
-          (atSwarmRoot && !settingsRoute && !docsRoute && !statisticsRoute)
+          (atSwarmRoot &&
+            !settingsRoute &&
+            !docsRoute &&
+            !statisticsRoute &&
+            !dashboardRoute)
         }
         {...(localDocs ? { onOpenDocs: openDocsFromNav } : {})}
         docsOpen={docsRoute !== null}
@@ -8942,7 +9077,11 @@ export function App() {
         ) : null}
 
         {swarmRoute ||
-        (atSwarmRoot && !settingsRoute && !docsRoute && !statisticsRoute) ? (
+        (atSwarmRoot &&
+          !settingsRoute &&
+          !docsRoute &&
+          !statisticsRoute &&
+          !dashboardRoute) ? (
           <div className="swarm-dock-cluster">
             <SwarmView
               onOpenNode={(nodePath: string[]) =>
@@ -8977,6 +9116,17 @@ export function App() {
             />
           </Suspense>
         ) : null}
+        {dashboardRoute ? (
+          <Suspense fallback={null}>
+            <DashboardView
+              onClose={closeDashboard}
+              onOpenSession={openSessionInPlace}
+              onOpenSettings={() => setSettingsSectionHash("dashboard")}
+              enabled={dashboardConfig.enabled}
+              composer={dashboardComposer}
+            />
+          </Suspense>
+        ) : null}
         {docsRoute ? (
           <div className="docs-dock-cluster">
             <DocsView
@@ -8996,6 +9146,7 @@ export function App() {
               onConfigSaved={() => {
                 setConfigEpoch((e) => e + 1);
                 void refreshConfiguredRemotes();
+                void refreshDashboardConfig();
               }}
               {...(atSwarmRoot
                 ? {}
@@ -9118,7 +9269,10 @@ export function App() {
             }}
           />
         ) : null}
-        {atSwarmRoot ? null : (
+        {/* The dashboard is a screen of its own, not a window over the chat:
+            nothing of the chat is rendered under it (as Statistics and
+            Settings own their routes). */}
+        {atSwarmRoot || dashboardRoute ? null : (
           <ChatScreen
             title={currentTitle}
             {...(childHeaderTitle !== undefined
@@ -9266,12 +9420,7 @@ export function App() {
             {...(!generating && lastUserText.trim() && !subagentTranscript
               ? { onRetryLast: handleRetryLast }
               : {})}
-            onContextRingOpen={() => {
-              const sid = sessionId.trim();
-              if (sid) {
-                void refreshSessionStats(sid);
-              }
-            }}
+            onContextRingOpen={refreshContextRing}
             onStop={() => stopActiveGeneration()}
             {...(subagentTranscript
               ? {}
@@ -9368,14 +9517,6 @@ export function App() {
               : {})}
             {...(knownSkillNames.size > 0 ? { knownSkillNames } : {})}
             onDocsCommand={openDocsCommand}
-            onMCPCommand={() => {
-              setDraft("");
-              setSchedulerOpen(false);
-              setSchedulerEditor(null);
-              setTasksOpen(false);
-              setSessionsOpen(false);
-              setSettingsSectionHash(MCP_SECTION_ID);
-            }}
             attachedFiles={composerFiles}
             onAttachedFilesChange={setComposerFiles}
             onSend={(text: string, files?: File[]) => {
@@ -9439,6 +9580,7 @@ export function App() {
                   setShowProviderPicker(false);
                   setConfigEpoch((epoch) => epoch + 1);
                   void refreshConfiguredRemotes();
+                  void refreshDashboardConfig();
                   maybeStartTour();
                 }}
                 onSkip={() => {
