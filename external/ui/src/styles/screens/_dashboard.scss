@@ -1,4 +1,4 @@
-// The Dashboard screen: the provider strip, the four columns of session
+// The Dashboard screen: the provider strip, the five columns of session
 // cards and the new-chat dialog. Every colour is a theme token (or mix-text),
 // so all themes read the same structure with their own palette.
 
@@ -315,7 +315,7 @@
 }
 
 /* ---------------------------------------------------------------------------
-   The board: four columns, each one a status, the count in its head.
+   The board: five columns, each one a status, the count in its head.
    --------------------------------------------------------------------------- */
 
 .dashboard-columns {
@@ -323,9 +323,9 @@
   min-width: 0;
   min-height: 0;
   display: grid;
-  /* One row at every width. A column is at least 240px; when four of them do
+  /* One row at every width. A column is at least 240px; when five of them do
      not fit, the row scrolls sideways instead of stacking. */
-  grid-template-columns: repeat(4, minmax(240px, 1fr));
+  grid-template-columns: repeat(5, minmax(240px, 1fr));
   grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   overflow-x: auto;
@@ -408,6 +408,10 @@
 
 .dashboard-status.is-working {
   --dashboard-tone: var(--accent);
+}
+
+.dashboard-status.is-background {
+  --dashboard-tone: color-mix(in srgb, var(--accent) 55%, var(--muted));
 }
 
 .dashboard-status.is-waiting {
@@ -552,12 +556,28 @@
   white-space: nowrap;
 }
 
+.dashboard-card-times {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .dashboard-card-time {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.dashboard-card-tasks {
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-badge .bgtask-dot {
+  width: 7px;
+  height: 7px;
 }
 
 .dashboard-card-badges {

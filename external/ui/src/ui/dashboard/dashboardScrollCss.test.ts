@@ -3,7 +3,7 @@ import { stylesPartial } from "../../stylesSource";
 
 // The board used to scroll as one page, so a long column carried the title,
 // the provider strip and the other columns with it. Each column now scrolls
-// its own cards. The four columns stay in one row and scroll sideways when
+// its own cards. The five columns stay in one row and scroll sideways when
 // they do not fit. Renaming lays the title's own line over itself, so one
 // line and two lines keep the same height and the same wrap.
 
@@ -45,7 +45,9 @@ test("a column scrolls its own cards inside the height the board has left", () =
   expect(columns).toMatch(/min-width: 0;/);
   expect(columns).toMatch(/overflow-x: auto;/);
   expect(columns).toMatch(/overflow-y: hidden;/);
-  expect(columns).toMatch(/minmax\(240px, 1fr\)/);
+  expect(columns).toMatch(
+    /grid-template-columns: repeat\(5, minmax\(240px, 1fr\)\);/,
+  );
   const list = rule(".dashboard-column-list");
   expect(list).toMatch(/overflow: auto;/);
   expect(list).toMatch(/min-height: 0;/);

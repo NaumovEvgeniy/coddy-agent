@@ -2,12 +2,18 @@ import type { HeroComposerProps } from "../chat/HeroComposer";
 
 /**
  * Wire types of the session dashboard (`GET /coddy/dashboard`). The server
- * groups and sorts the rows already: waiting, working, error, idle, the newest
- * first inside a column. Optional fields are absent when they do not apply.
+ * groups and sorts the rows already: waiting, working, background, error,
+ * idle, the newest first inside a column. The screen shows working, then
+ * background, then the rest. Optional fields are absent when they do not apply.
  */
 
 /** The column a session is shown in. */
-export type DashboardStatus = "waiting" | "working" | "error" | "idle";
+export type DashboardStatus =
+  | "waiting"
+  | "working"
+  | "background"
+  | "error"
+  | "idle";
 
 /** One session row. */
 export type DashboardSession = {
@@ -21,8 +27,21 @@ export type DashboardSession = {
   turnStartedAt?: string;
   /** How long the running turn has been going, in milliseconds. */
   turnElapsedMs?: number;
+  /**
+   * How long this session's own turns have run, in milliseconds: the clocks
+   * finished turns left, plus the turn still running. Absent when there is
+   * none.
+   */
+  workMs?: number;
   todoDone?: number;
   todoTotal?: number;
+  /**
+   * Background tasks as the session header counts them: this session's own,
+   * system tasks left out. `tasksTotal` includes finished ones. Both are
+   * absent when the session has no such tasks.
+   */
+  tasksRunning?: number;
+  tasksTotal?: number;
   /** An answer arrived that the person has not read yet. */
   unread?: boolean;
   pinned?: boolean;

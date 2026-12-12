@@ -402,10 +402,10 @@ func openAPISpec() map[string]interface{} {
 			"/coddy/dashboard": map[string]interface{}{
 				"get": map[string]interface{}{
 					"summary": "The session dashboard of this server",
-					"description": "One card per root conversation of this server, each in the column it belongs to: **waiting** (a permission or a question prompt holds it), **working** (its own turn runs, or background work it started is still in flight), **error** (its latest outcome failed and nothing runs there now) or **idle** (finished). A waiting session wins over the working state its open turn would give it. " +
+					"description": "One card per root conversation of this server, each in the column it belongs to: **waiting** (a permission or a question prompt holds it), **working** (its own turn runs), **background** (that turn is idle and background work it started is still in flight), **error** (its latest outcome failed and nothing runs there now) or **idle** (finished). A waiting session wins over the working state its open turn would give it, and a running turn stays in **working** even when background work also runs. " +
 						"Columns come in that order, and inside a column rows are newest first by **updatedAt**. Only the idle column is cut, at **dashboard.idle_window_hours** of this server's configuration (default 24): a failure stays until a later successful turn clears it, as in History. " +
 						"Like **GET /coddy/sessions**, only root conversations are listed - subagent children never become rows - and a conversation nobody wrote in is left out unless it is pinned or something runs there. " +
-						"A row carries **model** when the session overrode the default, **todoDone** / **todoTotal** when its todo checklist has entries, **turnStartedAt** / **turnElapsedMs** while this process runs its turn, and **unread** when its activity is newer than the reader's cursor. " +
+						"A row carries **model** when the session overrode the default, **todoDone** / **todoTotal** when its todo checklist has entries, **workMs** for how long this session's own turns have run (the clocks they left, plus the turn this process is still running), **tasksRunning** / **tasksTotal** for background tasks as the session header counts them (this session's own, system tasks left out, finished ones in the total), **turnStartedAt** / **turnElapsedMs** while this process runs its turn, and **unread** when its activity is newer than the reader's cursor. " +
 						"The dashboard is per server: a client attached to another node reads that node's sessions, and nothing is aggregated across a swarm. Provider limits are not part of this answer; they are served by the providers usage route and read on demand.",
 					"parameters": []interface{}{
 						map[string]interface{}{
@@ -433,7 +433,7 @@ func openAPISpec() map[string]interface{} {
 													"type": "object",
 													"properties": map[string]interface{}{
 														"id":                map[string]string{"type": "string"},
-														"status":            map[string]interface{}{"type": "string", "enum": []string{"waiting", "working", "error", "idle"}},
+														"status":            map[string]interface{}{"type": "string", "enum": []string{"waiting", "working", "background", "error", "idle"}},
 														"title":             map[string]string{"type": "string"},
 														"model":             map[string]string{"type": "string"},
 														"cwd":               map[string]string{"type": "string"},
@@ -441,8 +441,11 @@ func openAPISpec() map[string]interface{} {
 														"updatedAt":         map[string]string{"type": "string"},
 														"turnStartedAt":     map[string]string{"type": "string"},
 														"turnElapsedMs":     map[string]string{"type": "integer"},
+														"workMs":            map[string]string{"type": "integer"},
 														"todoDone":          map[string]string{"type": "integer"},
 														"todoTotal":         map[string]string{"type": "integer"},
+														"tasksRunning":      map[string]string{"type": "integer"},
+														"tasksTotal":        map[string]string{"type": "integer"},
 														"unread":            map[string]string{"type": "boolean"},
 														"pinned":            map[string]string{"type": "boolean"},
 														"turnActive":        map[string]string{"type": "boolean"},

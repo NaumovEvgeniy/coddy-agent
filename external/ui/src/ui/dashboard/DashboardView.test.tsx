@@ -69,8 +69,11 @@ const answer = {
       updatedAt: "2026-12-11T04:59:00Z",
       turnActive: true,
       turnElapsedMs: 120_000,
+      workMs: 3_720_000,
       todoDone: 1,
       todoTotal: 4,
+      tasksRunning: 0,
+      tasksTotal: 10,
     },
     {
       id: "sess_wait",
@@ -79,6 +82,13 @@ const answer = {
       unread: true,
       pinned: true,
       permissionPending: true,
+    },
+    {
+      id: "sess_bg",
+      status: "background",
+      title: "Background only",
+      turnActive: false,
+      backgroundRunning: 2,
     },
     { id: "sess_err", status: "error", title: "Broken build" },
     { id: "sess_idle", status: "idle", title: "Done" },
@@ -147,6 +157,20 @@ describe("columns", () => {
     expect(screen.getByTestId("dashboard-column-working")).toHaveTextContent(
       "Fixing the parser",
     );
+    expect(
+      screen.getByTestId("dashboard-column-background"),
+    ).toHaveTextContent("Background only");
+    expect(
+      [...screen.getByTestId("dashboard-columns").children].map((column) =>
+        column.getAttribute("data-testid"),
+      ),
+    ).toEqual([
+      "dashboard-column-working",
+      "dashboard-column-background",
+      "dashboard-column-waiting",
+      "dashboard-column-error",
+      "dashboard-column-idle",
+    ]);
     expect(screen.getByTestId("dashboard-column-waiting")).toHaveTextContent(
       "Deploy?",
     );
@@ -168,10 +192,31 @@ describe("columns", () => {
     ).toHaveLength(1);
     expect(
       working.querySelectorAll(".dashboard-card-time .dashboard-card-icon"),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     expect(
       working.querySelectorAll(".dashboard-badge .dashboard-card-icon"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
+    expect(screen.getByTestId("dashboard-card-tasks")).toHaveTextContent(
+      "0 / 10",
+    );
+    expect(screen.getByTestId("dashboard-card-tasks")).toHaveAttribute(
+      "title",
+      "Background tasks: 0 running, 10 in total",
+    );
+    expect(screen.getByTestId("dashboard-card-work")).toHaveAttribute(
+      "title",
+      expect.stringMatching(/^Time worked:/),
+    );
+    expect(screen.getByTestId("dashboard-card-changed")).toHaveAttribute(
+      "title",
+      expect.stringMatching(/^Last change:/),
+    );
+    expect(screen.getByTestId("dashboard-card-work").textContent).not.toMatch(
+      /ago/,
+    );
+    expect(screen.getByTestId("dashboard-card-changed").textContent).toMatch(
+      /ago|yesterday/,
+    );
     expect(document.title).toBe("Dashboard · 2 active sessions");
     expect(screen.getByTestId("dashboard-column-idle")).toHaveTextContent(
       "Last 24 h",
@@ -472,19 +517,7 @@ describe("the card menu", () => {
   });
 
   test("a running card offers Stop, and that ends its turn", async () => {
-    const fetchMock = fetchAnswering({
-      ...answer,
-      sessions: [
-        ...answer.sessions,
-        {
-          id: "sess_bg",
-          status: "working",
-          title: "Background only",
-          turnActive: false,
-          backgroundRunning: 2,
-        },
-      ],
-    });
+    const fetchMock = fetchAnswering();
     vi.stubGlobal("fetch", fetchMock);
     const onStop = vi.fn(async () => {});
     render(

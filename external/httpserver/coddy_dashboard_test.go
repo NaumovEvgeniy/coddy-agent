@@ -27,11 +27,14 @@ func TestDashboardStatusPriority(t *testing.T) {
 		{"finished", false, 0, false, false, 0, dashboardIdle},
 		{"failed", false, 0, false, false, 2, dashboardError},
 		{"turn running", true, 0, false, false, 0, dashboardWorking},
-		{"background work", false, 2, false, false, 0, dashboardWorking},
+		{"turn stays working beside background work", true, 2, false, false, 0, dashboardWorking},
+		{"background work", false, 2, false, false, 0, dashboardBackground},
 		{"permission waits", true, 0, true, false, 0, dashboardWaiting},
 		{"question waits", true, 1, false, true, 0, dashboardWaiting},
+		{"permission wins over background work", false, 2, true, false, 0, dashboardWaiting},
 		{"waiting wins over an old failure", false, 0, true, false, 3, dashboardWaiting},
 		{"work wins over an old failure", true, 0, false, false, 3, dashboardWorking},
+		{"background wins over an old failure", false, 1, false, false, 3, dashboardBackground},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := dashboardStatus(tc.turnActive, tc.background, tc.permission, tc.question, tc.lastError)
@@ -84,6 +87,26 @@ func TestDashboardListsRootSessionsWithinTheIdleWindow(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(todos, "active.md"), []byte("- [x] one\n- [ ] two\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "sess_unread", "ui_log.json"), []byte(`{"version":1,"entries":[
+		{"id":"a","generation":{"elapsedMs":90000}},
+		{"id":"b","generation":{"elapsedMs":30000}},
+		{"id":"n","level":"notice","message":"no clock"}
+	]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeTask := func(id string, body string) {
+		t.Helper()
+		dir := filepath.Join(root, "sess_unread", "background", id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "meta.json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTask("bg_1", `{"id":"bg_1","session_id":"sess_unread","kind":"command","status":"succeeded","label":"one"}`)
+	writeTask("bg_2", `{"id":"bg_2","session_id":"sess_unread","kind":"command","status":"succeeded","label":"two"}`)
+	writeTask("bg_sys", `{"id":"bg_sys","session_id":"sess_unread","kind":"agent","status":"running","label":"goal","agent":{"name":"goal","system":true}}`)
 
 	read := func(query string) (ids []string, byID map[string]map[string]interface{}) {
 		t.Helper()
@@ -117,6 +140,18 @@ func TestDashboardListsRootSessionsWithinTheIdleWindow(t *testing.T) {
 	}
 	if unread["todoDone"] != float64(1) || unread["todoTotal"] != float64(2) {
 		t.Fatalf("todo progress = %v/%v, want 1/2", unread["todoDone"], unread["todoTotal"])
+	}
+	if unread["workMs"] != float64(120_000) {
+		t.Fatalf("workMs = %v, want 120000", unread["workMs"])
+	}
+	if unread["tasksRunning"] != float64(0) || unread["tasksTotal"] != float64(2) {
+		t.Fatalf("tasks = %v/%v, want 0 running of 2, system task left out", unread["tasksRunning"], unread["tasksTotal"])
+	}
+	if _, ok := rows["sess_recent"]["workMs"]; ok {
+		t.Fatalf("sess_recent has no recorded work, got %v", rows["sess_recent"]["workMs"])
+	}
+	if _, ok := rows["sess_recent"]["tasksTotal"]; ok {
+		t.Fatalf("sess_recent has no tasks, got %v", rows["sess_recent"]["tasksTotal"])
 	}
 
 	if got, _ := read("?limit=1"); len(got) != 1 || got[0] != "sess_unread" {

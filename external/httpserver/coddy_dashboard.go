@@ -10,29 +10,36 @@ import (
 	"sort"
 	"time"
 
+	"github.com/EvilFreelancer/coddy-agent/internal/bgtask"
 	"github.com/EvilFreelancer/coddy-agent/internal/config"
 	"github.com/EvilFreelancer/coddy-agent/internal/session"
 	"github.com/EvilFreelancer/coddy-agent/internal/tools/todo"
 )
 
-// The dashboard columns, in the order the screen shows them: what needs the
-// reader first, then what runs, then what failed, then the rest.
+// The dashboard columns. The screen shows a running turn, then background work
+// that outlives it, then what waits on the reader, then a failure, then the
+// rest. The rank below puts what needs the reader first, so a short page
+// keeps those rows.
 const (
-	dashboardWaiting = "waiting"
-	dashboardWorking = "working"
-	dashboardError   = "error"
-	dashboardIdle    = "idle"
+	dashboardWaiting    = "waiting"
+	dashboardWorking    = "working"
+	dashboardBackground = "background"
+	dashboardError      = "error"
+	dashboardIdle       = "idle"
 )
 
 // dashboardStatus places a session in its column. A turn held open by a
 // permission or a question prompt waits on the reader, so that wins over the
-// turn it keeps active.
+// turn it keeps active. Background work that outlives the turn has its own
+// column; a turn that is still running stays with the other turns.
 func dashboardStatus(turnActive bool, backgroundRunning int, permissionPending, questionPending bool, lastErrorSeq uint64) string {
 	switch {
 	case permissionPending || questionPending:
 		return dashboardWaiting
-	case turnActive || backgroundRunning > 0:
+	case turnActive:
 		return dashboardWorking
+	case backgroundRunning > 0:
+		return dashboardBackground
 	case lastErrorSeq > 0:
 		return dashboardError
 	default:
@@ -40,17 +47,20 @@ func dashboardStatus(turnActive bool, backgroundRunning int, permissionPending, 
 	}
 }
 
-// dashboardStatusRank is the column order, lowest first.
+// dashboardStatusRank is the attention order, lowest first: a prompt, a
+// running turn, background work, a failure, then the rest.
 func dashboardStatusRank(status string) int {
 	switch status {
 	case dashboardWaiting:
 		return 0
 	case dashboardWorking:
 		return 1
-	case dashboardError:
+	case dashboardBackground:
 		return 2
-	default:
+	case dashboardError:
 		return 3
+	default:
+		return 4
 	}
 }
 
@@ -140,11 +150,27 @@ func (s *Server) coddyDashboard(w http.ResponseWriter, r *http.Request) {
 			ent["todoDone"] = done
 			ent["todoTotal"] = total
 		}
-		// The turn's clock is kept by this process; a turn held by another
-		// one leaves it out and the card falls back to updatedAt.
+		// Work is the clocks this session's own turns left, plus the turn
+		// this process is still running. A turn held by another process is
+		// not in that sum: its clock lives in that process.
+		work := session.GenerationWorkMs(dir)
 		if started, ok := s.mgr.TurnStartedAt(row.SessionID); ok {
 			ent["turnStartedAt"] = started.UTC().Format(time.RFC3339)
-			ent["turnElapsedMs"] = now.Sub(started).Milliseconds()
+			elapsed := now.Sub(started).Milliseconds()
+			ent["turnElapsedMs"] = elapsed
+			if elapsed > 0 {
+				work += elapsed
+			}
+		}
+		if work > 0 {
+			ent["workMs"] = work
+		}
+		// The same count the session header shows: this session's own tasks,
+		// system errands left out, finished ones in the total. The column
+		// still uses the folded in-flight count above.
+		if running, total := dashboardTaskCounts(row.SessionID, dir); total > 0 {
+			ent["tasksRunning"] = running
+			ent["tasksTotal"] = total
 		}
 		rows = append(rows, dashboardRow{ent: ent, status: status, at: at})
 	}
@@ -191,4 +217,20 @@ func dashboardTodoProgress(dir string) (done, total int) {
 		}
 	}
 	return done, total
+}
+
+// dashboardTaskCounts is how the session header counts background tasks: the
+// session's own, system errands left out, a task still in flight in the
+// running half and a finished one only in the total.
+func dashboardTaskCounts(sessionID, dir string) (running, total int) {
+	for _, snap := range bgtask.Default().SessionTasks(sessionID, dir) {
+		if snap.SystemTask() {
+			continue
+		}
+		total++
+		if !snap.Status.Finished() {
+			running++
+		}
+	}
+	return running, total
 }

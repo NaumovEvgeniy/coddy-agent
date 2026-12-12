@@ -31,11 +31,13 @@ export const DASHBOARD_POLL_MS = 10_000;
 export const DASHBOARD_CREATE_RETRY_MS = 500;
 
 /**
- * The columns in the order the screen shows them: what is running, what waits
- * for the person, what failed, what is done. The server sorts inside each.
+ * The columns in the order the screen shows them: a running turn, background
+ * work that outlives it, what waits for the person, what failed, what is done.
+ * The server sorts inside each.
  */
 const COLUMNS: readonly DashboardStatus[] = [
   "working",
+  "background",
   "waiting",
   "error",
   "idle",
@@ -59,7 +61,7 @@ function IconPlus() {
 }
 
 /**
- * The session board: four columns of sessions, the provider strip over them
+ * The session board: five columns of sessions, the provider strip over them
  * and the new-chat dialog. It reads `GET /coddy/dashboard` every ten seconds
  * while the tab is visible, and again as soon as a chat started from the
  * dialog is accepted. The provider limits are read only when their refresh
@@ -241,6 +243,7 @@ export default function DashboardView({
     const groups: Record<DashboardStatus, DashboardSession[]> = {
       waiting: [],
       working: [],
+      background: [],
       error: [],
       idle: [],
     };

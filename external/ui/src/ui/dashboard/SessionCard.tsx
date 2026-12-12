@@ -46,6 +46,7 @@ export function formatAgo(iso: string, now: number, locale: string): string {
 const STATUSES: readonly DashboardStatus[] = [
   "waiting",
   "working",
+  "background",
   "error",
   "idle",
 ];
@@ -122,6 +123,18 @@ function ClockIcon() {
   );
 }
 
+/** A stopwatch, so a duration is not the same mark as a moment. */
+function StopwatchIcon() {
+  return (
+    <CardIcon>
+      <circle cx="12" cy="14" r="7" />
+      <path d="M12 14V11" />
+      <path d="M10 3.5h4" />
+      <path d="M12 3.5V6" />
+    </CardIcon>
+  );
+}
+
 /** The title as one line. A contenteditable may carry a break the view never shows. */
 function readTitle(el: HTMLElement): string {
   return (el.textContent ?? "").replace(/\n/g, "");
@@ -172,13 +185,21 @@ export function SessionCard({
   const updated = session.updatedAt
     ? formatAgo(session.updatedAt, now, locale)
     : "";
-  const elapsed =
-    session.turnActive && session.turnElapsedMs !== undefined
-      ? formatDuration(session.turnElapsedMs, locale)
+  // A length, never a moment: the clocks of this session's own turns.
+  const work =
+    session.workMs !== undefined && session.workMs > 0
+      ? formatDuration(session.workMs, locale)
       : "";
-  const background = session.backgroundRunning ?? 0;
+  const tasksTotal = session.tasksTotal ?? 0;
+  const tasksRunning = session.tasksRunning ?? 0;
   const todos = session.todoTotal ?? 0;
-  const badges: { key: string; label: string; icon?: ReactNode }[] = [];
+  const badges: {
+    key: string;
+    label: string;
+    icon?: ReactNode;
+    title?: string;
+    dot?: "running" | "muted";
+  }[] = [];
   if (session.permissionPending) {
     badges.push({
       key: "permission",
@@ -188,10 +209,18 @@ export function SessionCard({
   if (session.questionPending) {
     badges.push({ key: "question", label: t("dashboard.card.question") });
   }
-  if (background > 0) {
+  if (tasksTotal > 0) {
     badges.push({
-      key: "background",
-      label: t("dashboard.card.background", { count: background }),
+      key: "tasks",
+      label: t("tasks.header.counts", {
+        running: tasksRunning,
+        total: tasksTotal,
+      }),
+      title: t("tasks.header.aria", {
+        running: tasksRunning,
+        total: tasksTotal,
+      }),
+      dot: tasksRunning > 0 ? "running" : "muted",
     });
   }
   if (todos > 0) {
@@ -202,13 +231,6 @@ export function SessionCard({
         total: todos,
       }),
       icon: <ListIcon />,
-    });
-  }
-  if (elapsed) {
-    badges.push({
-      key: "elapsed",
-      label: t("dashboard.card.elapsed", { time: elapsed }),
-      icon: <ClockIcon />,
     });
   }
   const turnRunning = status === "working" && session.turnActive === true;
@@ -339,17 +361,50 @@ export function SessionCard({
               <span className="dashboard-card-repo-name">{whereName}</span>
             </span>
           ) : null}
-          {updated ? (
-            <span className="dashboard-card-time">
-              <ClockIcon />
-              {updated}
+          {work || updated ? (
+            <span className="dashboard-card-times">
+              {work ? (
+                <span
+                  className="dashboard-card-time dashboard-card-work"
+                  title={t("dashboard.card.work", { time: work })}
+                  data-testid="dashboard-card-work"
+                >
+                  <StopwatchIcon />
+                  {work}
+                </span>
+              ) : null}
+              {updated ? (
+                <span
+                  className="dashboard-card-time dashboard-card-changed"
+                  title={t("dashboard.card.changed", { time: updated })}
+                  data-testid="dashboard-card-changed"
+                >
+                  <ClockIcon />
+                  {updated}
+                </span>
+              ) : null}
             </span>
           ) : null}
         </span>
         {badges.length > 0 ? (
           <span className="dashboard-card-badges">
             {badges.map((badge) => (
-              <span className="dashboard-badge" key={badge.key}>
+              <span
+                className={`dashboard-badge${
+                  badge.key === "tasks" ? " dashboard-card-tasks" : ""
+                }`}
+                key={badge.key}
+                {...(badge.title ? { title: badge.title } : {})}
+                {...(badge.key === "tasks"
+                  ? { "data-testid": "dashboard-card-tasks" }
+                  : {})}
+              >
+                {badge.dot ? (
+                  <span
+                    className={`bgtask-dot bgtask-dot--${badge.dot}`}
+                    aria-hidden
+                  />
+                ) : null}
                 {badge.icon}
                 {badge.label}
               </span>
