@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useConfirm } from "../components/useConfirm";
 import { useT } from "../i18n/I18nProvider";
 import { CoddyWorkIndicator } from "../messages/CoddyWorkIndicator";
 import { fetchDashboard } from "./api";
@@ -7,6 +15,7 @@ import { ProviderStrip } from "./ProviderStrip";
 import { knownStatus, SessionCard } from "./SessionCard";
 import type {
   DashboardAnswer,
+  DashboardCreatedSession,
   DashboardSession,
   DashboardStatus,
   NewChatComposer,
@@ -14,6 +23,12 @@ import type {
 
 /** How often the board reads the server while the tab is visible. */
 export const DASHBOARD_POLL_MS = 10_000;
+
+/**
+ * How long to wait before reading again when a chat the dialog just started
+ * was not in the read taken as the server accepted it.
+ */
+export const DASHBOARD_CREATE_RETRY_MS = 500;
 
 /**
  * The columns in the order the screen shows them: what is running, what waits
@@ -46,7 +61,8 @@ function IconPlus() {
 /**
  * The session board: four columns of sessions, the provider strip over them
  * and the new-chat dialog. It reads `GET /coddy/dashboard` every ten seconds
- * while the tab is visible, and the provider limits only when their refresh
+ * while the tab is visible, and again as soon as a chat started from the
+ * dialog is accepted. The provider limits are read only when their refresh
  * button is pressed.
  */
 export default function DashboardView({
@@ -55,6 +71,11 @@ export default function DashboardView({
   onOpenSettings,
   enabled,
   composer,
+  createdSession,
+  onRenameSession,
+  onDeleteSession,
+  onArchiveSession,
+  onStopSession,
 }: {
   onClose: () => void;
   onOpenSession: (id: string) => void;
@@ -62,8 +83,16 @@ export default function DashboardView({
   /** dashboard.enable of the server's configuration. */
   enabled: boolean;
   composer: NewChatComposer;
+  /** Set when the dialog's send has been taken by the server. */
+  createdSession?: DashboardCreatedSession | null;
+  onRenameSession?: (id: string, title: string) => void;
+  onDeleteSession?: (id: string) => void | Promise<void>;
+  onArchiveSession?: (id: string) => void | Promise<void>;
+  /** Ends that session's turn, the same way the composer's Stop does. */
+  onStopSession?: (id: string) => void | Promise<void>;
 }) {
   const { t, tp } = useT();
+  const confirm = useConfirm();
   const [answer, setAnswer] = useState<DashboardAnswer | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -71,24 +100,107 @@ export default function DashboardView({
   const [newChatOpen, setNewChatOpen] = useState(false);
   const request = useRef<AbortController | null>(null);
 
-  const read = useCallback(async () => {
+  const patchSessions = useCallback(
+    (change: (rows: DashboardSession[]) => DashboardSession[]) => {
+      setAnswer((prev) => {
+        if (!prev) return prev;
+        return { ...prev, sessions: change(prev.sessions ?? []) };
+      });
+    },
+    [],
+  );
+
+  const renameSession = useCallback(
+    (id: string, title: string) => {
+      patchSessions((rows) =>
+        rows.map((row) => (row.id === id ? { ...row, title } : row)),
+      );
+      onRenameSession?.(id, title);
+    },
+    [onRenameSession, patchSessions],
+  );
+
+  const deleteSession = useCallback(
+    async (id: string) => {
+      const ok = await confirm({
+        title: t("confirm.session.deleteChat.title"),
+        message: t("confirm.session.deleteChat.message"),
+        confirmLabel: t("common.delete"),
+        variant: "danger",
+        initialFocus: "confirm",
+      });
+      if (!ok) return;
+      await onDeleteSession?.(id);
+      patchSessions((rows) => rows.filter((row) => row.id !== id));
+    },
+    [confirm, onDeleteSession, patchSessions, t],
+  );
+
+  const archiveSession = useCallback(
+    async (id: string) => {
+      const ok = await confirm({
+        title: t("confirm.session.archiveChat.title"),
+        message: t("confirm.session.archiveChat.message"),
+        confirmLabel: t("sessions.archive"),
+        initialFocus: "confirm",
+      });
+      if (!ok) return;
+      await onArchiveSession?.(id);
+      patchSessions((rows) => rows.filter((row) => row.id !== id));
+    },
+    [confirm, onArchiveSession, patchSessions, t],
+  );
+
+  const stopRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (stopRetry.current !== null) clearTimeout(stopRetry.current);
+    },
+    [],
+  );
+
+  const read = useCallback(async (): Promise<DashboardAnswer | undefined> => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     try {
       const next = await fetchDashboard(undefined, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return undefined;
       setAnswer(next);
       setError("");
       setNow(Date.now());
+      return next;
     } catch (e) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return undefined;
       setError(e instanceof Error ? e.message : String(e));
+      return undefined;
     } finally {
       if (request.current === controller) request.current = null;
       if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
+
+  // A chat started from this screen: read it at once, and once more if that
+  // answer did not have it yet. The ten-second poll is too slow to be the
+  // first time the new card appears.
+  useEffect(() => {
+    if (!enabled || !createdSession) return undefined;
+    const id = createdSession.id;
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    void (async () => {
+      const first = await read();
+      if (cancelled || !first) return;
+      if ((first.sessions ?? []).some((session) => session.id === id)) return;
+      retry = setTimeout(() => {
+        if (!cancelled) void read();
+      }, DASHBOARD_CREATE_RETRY_MS);
+    })();
+    return () => {
+      cancelled = true;
+      if (retry !== undefined) clearTimeout(retry);
+    };
+  }, [enabled, createdSession, read]);
 
   // Off, the screen reads nothing at all: there is nothing to show until the
   // person turns it on in Settings.
@@ -106,6 +218,25 @@ export default function DashboardView({
     };
   }, [enabled, read]);
 
+  const stopSession = useCallback(
+    (id: string) => {
+      void (async () => {
+        await onStopSession?.(id);
+        const next = await read();
+        if (stopRetry.current !== null) clearTimeout(stopRetry.current);
+        const still = (next?.sessions ?? []).some(
+          (row) => row.id === id && row.turnActive,
+        );
+        if (!still) return;
+        stopRetry.current = setTimeout(() => {
+          stopRetry.current = null;
+          void read();
+        }, DASHBOARD_CREATE_RETRY_MS);
+      })();
+    },
+    [onStopSession, read],
+  );
+
   const byStatus = useMemo(() => {
     const groups: Record<DashboardStatus, DashboardSession[]> = {
       waiting: [],
@@ -120,6 +251,17 @@ export default function DashboardView({
   }, [answer]);
 
   const activeCount = answer?.activeCount ?? 0;
+
+  // The tab keeps the chat it was opened from unless this screen names it.
+  // The count is the same phrase as the badge, so a background tab says
+  // whether anything is still running. Loading and a switched-off board
+  // have no count yet.
+  useLayoutEffect(() => {
+    document.title =
+      enabled && answer
+        ? `${t("dashboard.title")} · ${tp("dashboard.active", activeCount)}`
+        : t("dashboard.title");
+  }, [enabled, answer, activeCount, t, tp]);
 
   return (
     <div className="dashboard-view" data-testid="dashboard-view">
@@ -241,6 +383,10 @@ export default function DashboardView({
                           session={session}
                           now={now}
                           onOpen={onOpenSession}
+                          onRename={renameSession}
+                          onDelete={(id) => void deleteSession(id)}
+                          onArchive={(id) => void archiveSession(id)}
+                          {...(onStopSession ? { onStop: stopSession } : {})}
                         />
                       ))}
                       {rows.length === 0 ? (

@@ -555,7 +555,7 @@ Closing a screen with Escape
 - Session id is generated client side only after the first message is sent from a new chat.
 - Session id is persisted in the URL fragment.
   - Recommended format `#/s/<sessionId>`
-- The browser tab shows **chat title · project**. It uses the same title as the chat header, including when you open an archived chat from a direct link. For a Git project, the tab names the main checkout even when the chat runs in a linked worktree. Outside Git, it uses the workspace folder name.
+- The browser tab shows **chat title · project**. On the dashboard it shows **Dashboard · N active sessions** instead, and **Dashboard** until that count is known; leaving the board restores the chat title. It uses the same title as the chat header, including when you open an archived chat from a direct link. For a Git project, the tab names the main checkout even when the chat runs in a linked worktree. Outside Git, it uses the workspace folder name.
   ![The browser tab shows chat title and project.](../assets/web-ui/browser-tab-session-title-dark-1280.png)
   *The browser tab shows chat title · project.*
 - Unsent composer text may be kept as a client-only draft session.
@@ -807,11 +807,14 @@ Session delete UX
 `#/dashboard` opens the dashboard of the rail: every session of the server the page talks to, in four columns - **Working**, **Waiting**, **Error** and **Done** - with the usage of the configured providers above them.
 
 - A session is **waiting** when a permission or question prompt holds it, **working** while its turn or a background task runs, in **error** when its latest outcome failed and nothing runs there now, and **done** otherwise. A prompt wins over the turn it keeps open, so a session blocked on you is never shown as working.
-- The **Done** column keeps the sessions finished within `dashboard.idle_window_hours` (24 hours by default). An unread finished session carries a dot.
-- A card opens its chat and shows the model, the project folder, the progress of its todo checklist and the elapsed time of a running turn.
+- The **Done** column keeps the sessions finished within `dashboard.idle_window_hours` (24 hours by default). An unread finished session draws the quote's left bar in the theme accent, 3px of `color-mix(in srgb, var(--accent) 55%, transparent)`, and the card's name says unread. There is no unread dot.
+- A card opens its chat, including the chat the board was opened from, so returning to the board and choosing that same card opens the chat again. The card shows the model, the project folder, the progress of its todo checklist and the elapsed time of a running turn. A right click renames it, deletes it or archives it. A card whose own turn is running also offers **Stop**, which ends that turn the same way the composer's Stop does. Rename lays the title's own line over itself, so one line and two lines keep the same height and the same wrap; Enter saves a new title, and Escape or leaving the field discards the edit. Delete and archive each ask first. Deleting the chat open under the board stays on `#/dashboard`.
+- The four columns stay in one row. When they do not fit, the board scrolls sideways, on a phone and a tablet as well as on a desktop.
+- On a phone or a tablet the dashboard is a button of the top bar, immediately before History.
 - The provider strip reads nothing until you press refresh: each node has its own accounts, and the call reaches the providers.
-- **Create chat** opens the ordinary new-chat composer in a dialog; it is the same form as the start screen.
-- The screen refreshes every 10 seconds while the tab is visible.
+- **Create chat** opens the ordinary new-chat composer in a dialog; it is the same form as the start screen. Sending starts the chat and stays on the board. The new card is read as soon as the server takes the send, and once more a moment later if that read did not have it yet.
+- Each column scrolls its own cards, so the title, the provider strip and the column headings stay in place.
+- The screen also refreshes every 10 seconds while the tab is visible.
 - `dashboard.enable: false` hides the rail item; the screen then only offers to turn it back on in Settings.
 
 ## Settings: session management

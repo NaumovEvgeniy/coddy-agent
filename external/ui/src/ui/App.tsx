@@ -174,7 +174,10 @@ import { NavRail } from "./nav/NavRail";
 const StatisticsView = lazy(() => import("./statistics/StatisticsView"));
 const DashboardView = lazy(() => import("./dashboard/DashboardView"));
 import { refreshDashboardConfig, useDashboardConfig } from "./dashboard/config";
-import type { NewChatComposer } from "./dashboard/types";
+import type {
+  DashboardCreatedSession,
+  NewChatComposer,
+} from "./dashboard/types";
 import {
   phoneMaxWidthMediaQuery,
   shellStackMaxWidthMediaQuery,
@@ -1506,6 +1509,10 @@ export function App() {
   );
   const dashboardReturnHashRef = useRef("");
   const dashboardConfig = useDashboardConfig();
+  // A chat the dashboard dialog started, once the server has taken the send.
+  // The board reads it at once instead of waiting for the next poll.
+  const [dashboardCreated, setDashboardCreated] =
+    useState<DashboardCreatedSession | null>(null);
   const [swarmRoute, setSwarmRoute] = useState(
     () => initialRoute.branch === "swarm",
   );
@@ -2277,9 +2284,13 @@ export function App() {
     (!sessionId ? pathBasename(pendingWorkspacePath) : "") ||
     pathBasename(currentSessionRow?.cwd || "");
   useLayoutEffect(() => {
-    document.title = project
-      ? `${currentTitle} · ${project}`
-      : namedTitle || "Coddy Agent";
+    // The board names the tab itself (DashboardView). Writing the chat title
+    // here would leave the previous page's name in the tab.
+    if (!dashboardRoute) {
+      document.title = project
+        ? `${currentTitle} · ${project}`
+        : namedTitle || "Coddy Agent";
+    }
     document.documentElement.dataset.coddyDesktopSession = sessionId;
     document.documentElement.dataset.coddyDesktopTitle = namedTitle
       ? childHeaderTitle !== undefined
@@ -2289,6 +2300,7 @@ export function App() {
         : currentTitle
       : "";
   }, [
+    dashboardRoute,
     currentTitle,
     namedTitle,
     project,
@@ -4982,6 +4994,13 @@ export function App() {
 
   function pickSession(id: string) {
     if (isRedundantSessionPick(id, sessionId)) {
+      // The board is a screen of its own: the chat it was opened from is not
+      // on screen. A card for that chat is how you get back to it. Treating
+      // the pick as redundant left the address on #/dashboard, so the same
+      // card did nothing the second time.
+      if (parseAppHash().branch === "dashboard") {
+        setSessionHashInLocation(id.trim());
+      }
       return;
     }
     persistComposerDraftBeforeLeave();
@@ -5110,16 +5129,21 @@ export function App() {
     setViewedGoal({ sid: "", goal: null });
   }
 
-  async function deleteSession(id: string) {
+  async function deleteSession(
+    id: string,
+    opts?: { skipConfirm?: boolean; keepRoute?: boolean },
+  ) {
     if (isClientDraftSessionId(id)) {
-      const ok = await confirm({
-        title: t("confirm.session.deleteDraft.title"),
-        message: t("confirm.session.deleteDraft.message"),
-        confirmLabel: t("common.delete"),
-        variant: "danger",
-      });
-      if (!ok) {
-        return;
+      if (!opts?.skipConfirm) {
+        const ok = await confirm({
+          title: t("confirm.session.deleteDraft.title"),
+          message: t("confirm.session.deleteDraft.message"),
+          confirmLabel: t("common.delete"),
+          variant: "danger",
+        });
+        if (!ok) {
+          return;
+        }
       }
       const rows = removeClientDraftSession(id);
       setClientDraftSessions(rows);
@@ -5129,17 +5153,19 @@ export function App() {
       }
       return;
     }
-    const ok = await confirm({
-      title: t("confirm.session.deleteChat.title"),
-      message: t("confirm.session.deleteChat.message"),
-      confirmLabel: t("common.delete"),
-      variant: "danger",
-      // The row's trash does one thing, and this dialog asks about that one
-      // thing: focus the answer so Enter finishes what the click started.
-      initialFocus: "confirm",
-    });
-    if (!ok) {
-      return;
+    if (!opts?.skipConfirm) {
+      const ok = await confirm({
+        title: t("confirm.session.deleteChat.title"),
+        message: t("confirm.session.deleteChat.message"),
+        confirmLabel: t("common.delete"),
+        variant: "danger",
+        // The row's trash does one thing, and this dialog asks about that one
+        // thing: focus the answer so Enter finishes what the click started.
+        initialFocus: "confirm",
+      });
+      if (!ok) {
+        return;
+      }
     }
     clearQuestionPromptRecords(id);
     await fetch(`/coddy/sessions/${encodeURIComponent(id)}`, {
@@ -5149,9 +5175,21 @@ export function App() {
     setSessions((prev) => prev.filter((s) => s.id !== id));
     const viewingId = sidebarActiveId.trim();
     if (id === viewingId) {
-      setSessionsOpen(false);
-      goHome();
-      return;
+      if (opts?.keepRoute) {
+        // The board stays on #/dashboard. Drop the chat underneath it without
+        // writing a new address, which would close the board.
+        viewedSessionIdRef.current = "";
+        setSessionId("");
+        setActiveDraftId("");
+        setItems([]);
+        setSessionLoading(false);
+        setTokenUsage(null);
+        setDraft("");
+      } else {
+        setSessionsOpen(false);
+        goHome();
+        return;
+      }
     }
     await loadSessionsList(true);
   }
@@ -6204,6 +6242,12 @@ export function App() {
        * restore does not reach.
        */
       onRefusal?: () => void;
+      /**
+       * The server took this send and is streaming it. The dashboard uses it
+       * to read the new card at once. `sessionId` is the id the stream is on
+       * after the server's own id, when it sent one, has replaced the preview.
+       */
+      onAdmitted?: (sessionId: string) => void;
     },
   ) {
     const abortCtl = new AbortController();
@@ -6272,6 +6316,9 @@ export function App() {
 
     try {
       let sid = sessionId;
+      // The board stays up while this new chat is accepted. If the reader
+      // leaves it before the server answers, the chat opens then.
+      let openAfterAdmit = false;
       if (!sid) {
         sid = randomSessionId();
         // The chat opens on its first message at once (issue #357): what the
@@ -6285,7 +6332,14 @@ export function App() {
           );
           setActiveDraftId("");
         }
-        openSessionFromRoute(sid);
+        // Creating a chat from the board leaves the board on screen. The card
+        // is how that chat is opened; replacing the route would close it
+        // before the new row could be read.
+        if (parseAppHash().branch === "dashboard") {
+          openAfterAdmit = true;
+        } else {
+          openSessionFromRoute(sid);
+        }
       }
       sidEffective = sid;
       let latestPreviewSid = sid;
@@ -6804,8 +6858,16 @@ export function App() {
         return;
       }
 
-      // Admission is now settled. Reconcile events ignored while the POST was
-      // pending, including a real end whose response reader never finishes.
+      // Admission is now settled. The dashboard, when this send came from it,
+      // reads the new card now instead of at the next poll. A reader who left
+      // the board before this answer still lands in the chat.
+      if (openAfterAdmit && parseAppHash().branch !== "dashboard") {
+        openSessionFromRoute(streamKey);
+      } else {
+        opts?.onAdmitted?.(streamKey);
+      }
+      // Reconcile events ignored while the POST was pending, including a real
+      // end whose response reader never finishes.
       void turnActivity.refresh(streamKey);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -7151,8 +7213,8 @@ export function App() {
     }
   }
 
-  async function stopActiveGeneration(): Promise<void> {
-    const sid = sessionId.trim();
+  async function stopActiveGeneration(targetId?: string): Promise<void> {
+    const sid = (targetId ?? sessionId).trim();
     if (!sid || stopPendingBySidRef.current.has(sid)) return;
     const request = { superseded: false };
     stopPendingBySidRef.current.set(sid, request);
@@ -8600,6 +8662,12 @@ export function App() {
       setRewindUndoDismissed("");
       void streamResponses(text, {
         restoreOnRefusal: true,
+        onAdmitted: (id) => {
+          setDashboardCreated((prev) => ({
+            id,
+            nonce: (prev?.nonce ?? 0) + 1,
+          }));
+        },
         ...(files ? { files } : {}),
       });
     },
@@ -9237,6 +9305,15 @@ export function App() {
               onOpenSettings={() => setSettingsSectionHash("dashboard")}
               enabled={dashboardConfig.enabled}
               composer={dashboardComposer}
+              createdSession={dashboardCreated}
+              onRenameSession={(id, title) => {
+                void saveSessionTitle(id, title);
+              }}
+              onDeleteSession={(id) =>
+                deleteSession(id, { skipConfirm: true, keepRoute: true })
+              }
+              onArchiveSession={(id) => archiveSession(id, true)}
+              onStopSession={(id) => stopActiveGeneration(id)}
             />
           </Suspense>
         ) : null}

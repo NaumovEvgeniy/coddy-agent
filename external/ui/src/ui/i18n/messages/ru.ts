@@ -373,7 +373,8 @@ export const messagesRu: Record<string, string> = {
   "dashboard.column.idleWindow": "Последние {hours} ч",
   "dashboard.card.open": "Открыть сессию {title}",
   "dashboard.card.openUnread": "Открыть сессию {title}, не прочитано",
-  "dashboard.card.unread": "Не прочитано",
+  "dashboard.card.menu": "Действия: {title}",
+  "dashboard.card.stop": "Остановить",
   "dashboard.card.pinned": "Закреплено",
   "dashboard.card.permission": "Ждёт разрешения",
   "dashboard.card.question": "Ждёт ответа",
@@ -520,6 +521,9 @@ export const messagesRu: Record<string, string> = {
   "confirm.session.deleteChat.title": "Удалить чат?",
   "confirm.session.deleteChat.message":
     "Этот чат будет удален без возможности восстановления.",
+  "confirm.session.archiveChat.title": "Архивировать чат?",
+  "confirm.session.archiveChat.message":
+    "Чат уйдёт в архив и пропадёт с доски.",
   "confirm.scheduler.deleteJob.title": "Удалить задачу планировщика «{id}»?",
   "confirm.scheduler.deleteJob.message":
     "Эта запланированная задача будет удалена без возможности восстановления.",

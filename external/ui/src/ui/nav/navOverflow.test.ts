@@ -17,8 +17,9 @@ const everything: NavItemId[] = [
 describe("splitNavItems", () => {
   // The bar is a fixed row whatever the window measures, so the split is the
   // same at 320px and at 1199px.
-  test("the bar holds history, the scheduler, the environment and the swarm, in that order", () => {
+  test("the bar holds the dashboard, history, the scheduler, the environment and the swarm, in that order", () => {
     expect(splitNavItems(everything).bar).toEqual([
+      "dashboard",
       "history",
       "scheduler",
       "environment",
@@ -30,7 +31,6 @@ describe("splitNavItems", () => {
     expect(splitNavItems(everything).menu).toEqual([
       "extensions",
       "docs",
-      "dashboard",
       "statistics",
       "settings",
       "signOut",
@@ -40,6 +40,7 @@ describe("splitNavItems", () => {
   test("a page that is not a relay has no swarm in the bar", () => {
     const noSwarm = everything.filter((id) => id !== "swarm");
     expect(splitNavItems(noSwarm).bar).toEqual([
+      "dashboard",
       "history",
       "scheduler",
       "environment",

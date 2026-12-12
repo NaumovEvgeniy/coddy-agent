@@ -51,3 +51,12 @@ export type DashboardAnswer = {
  * hero. One form, one type - the dialog never keeps a second one.
  */
 export type NewChatComposer = HeroComposerProps;
+
+/**
+ * A chat the dashboard's dialog just handed to the server. `nonce` changes on
+ * every such chat, so a second one with a repeated id still refreshes.
+ */
+export type DashboardCreatedSession = {
+  id: string;
+  nonce: number;
+};

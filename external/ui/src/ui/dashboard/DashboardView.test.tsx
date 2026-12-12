@@ -2,13 +2,19 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderRtl,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ConfirmProvider } from "../components/useConfirm";
 import { initLocale } from "../i18n/i18n";
-import DashboardView, { DASHBOARD_POLL_MS } from "./DashboardView";
+import DashboardView, {
+  DASHBOARD_CREATE_RETRY_MS,
+  DASHBOARD_POLL_MS,
+} from "./DashboardView";
 import type { NewChatComposer } from "./types";
 
 // The dialog's job is to mount the start screen's composer, not to be one:
@@ -31,6 +37,16 @@ vi.mock("../chat/Composer", () => ({
     </div>
   ),
 }));
+
+function render(ui: ReactElement) {
+  const result = renderRtl(<ConfirmProvider>{ui}</ConfirmProvider>);
+  return {
+    ...result,
+    rerender(next: ReactElement) {
+      return result.rerender(<ConfirmProvider>{next}</ConfirmProvider>);
+    },
+  };
+}
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -146,6 +162,17 @@ describe("columns", () => {
     expect(screen.getByTestId("dashboard-active")).toHaveTextContent(
       "2 active sessions",
     );
+    const working = screen.getByTestId("dashboard-column-working");
+    expect(
+      working.querySelectorAll(".dashboard-card-repo .dashboard-card-icon"),
+    ).toHaveLength(1);
+    expect(
+      working.querySelectorAll(".dashboard-card-time .dashboard-card-icon"),
+    ).toHaveLength(1);
+    expect(
+      working.querySelectorAll(".dashboard-badge .dashboard-card-icon"),
+    ).toHaveLength(2);
+    expect(document.title).toBe("Dashboard · 2 active sessions");
     expect(screen.getByTestId("dashboard-column-idle")).toHaveTextContent(
       "Last 24 h",
     );
@@ -170,7 +197,7 @@ describe("columns", () => {
     expect(onOpen).toHaveBeenCalledWith("sess_work");
   });
 
-  test("an unread session says so in words and carries the dot", async () => {
+  test("an unread session says so in its name and draws no dot", async () => {
     vi.stubGlobal("fetch", fetchAnswering());
     render(
       <DashboardView
@@ -182,9 +209,9 @@ describe("columns", () => {
       />,
     );
     await screen.findByText("Deploy?");
-    expect(screen.getByTestId("dashboard-unread")).toBeInTheDocument();
-    expect(screen.getByText("Unread")).toBeInTheDocument();
-    // The dot is not the only carrier: the card's own name says it too.
+    expect(screen.queryByTestId("dashboard-unread")).not.toBeInTheDocument();
+    expect(document.querySelector(".dashboard-card-unread")).toBeNull();
+    // The left bar is colour; the card's own name says unread.
     expect(
       screen.getByRole("button", { name: "Open session Deploy?, unread" }),
     ).toBeInTheDocument();
@@ -327,5 +354,264 @@ describe("switched off", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("dashboard-open-settings"));
     expect(onSettings).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a chat just created", () => {
+  const view = (created: { id: string; nonce: number } | null = null) => (
+    <DashboardView
+      onClose={noop}
+      onOpenSession={noop}
+      onOpenSettings={noop}
+      enabled
+      composer={composer}
+      createdSession={created}
+    />
+  );
+
+  test("reads at once and once more when the new card is not in that read", async () => {
+    vi.useFakeTimers();
+    let body = answer;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith("/coddy/dashboard")) return json(body);
+      return json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(view());
+    await act(async () => {});
+    expect(dashboardCalls(fetchMock)).toBe(1);
+
+    rerender(view({ id: "sess_new", nonce: 1 }));
+    await act(async () => {});
+    expect(dashboardCalls(fetchMock)).toBe(2);
+    expect(screen.queryByText("Brand new")).toBeNull();
+
+    body = {
+      ...answer,
+      sessions: [
+        ...answer.sessions,
+        { id: "sess_new", status: "working", title: "Brand new" },
+      ],
+    };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DASHBOARD_CREATE_RETRY_MS);
+    });
+    expect(dashboardCalls(fetchMock)).toBe(3);
+    expect(screen.getByText("Brand new")).toBeInTheDocument();
+  });
+
+  test("does not read again when the new card is already there", async () => {
+    vi.useFakeTimers();
+    const withNew = {
+      ...answer,
+      sessions: [
+        ...answer.sessions,
+        { id: "sess_new", status: "working", title: "Brand new" },
+      ],
+    };
+    const fetchMock = fetchAnswering(withNew);
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(view());
+    await act(async () => {});
+    expect(dashboardCalls(fetchMock)).toBe(1);
+
+    rerender(view({ id: "sess_new", nonce: 1 }));
+    await act(async () => {});
+    expect(dashboardCalls(fetchMock)).toBe(2);
+    expect(screen.getByText("Brand new")).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DASHBOARD_CREATE_RETRY_MS);
+    });
+    expect(dashboardCalls(fetchMock)).toBe(2);
+  });
+});
+
+function typeRename(field: HTMLElement, value: string) {
+  field.textContent = value;
+  fireEvent.input(field);
+}
+
+describe("the card menu", () => {
+  async function openMenu() {
+    vi.stubGlobal("fetch", fetchAnswering());
+    const onRename = vi.fn();
+    const onDelete = vi.fn();
+    const onArchive = vi.fn();
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+        onRenameSession={onRename}
+        onDeleteSession={onDelete}
+        onArchiveSession={onArchive}
+      />,
+    );
+    const card = await screen.findByRole("button", {
+      name: "Open session Fixing the parser",
+    });
+    fireEvent.contextMenu(card, { clientX: 40, clientY: 50 });
+    return { onRename, onDelete, onArchive };
+  }
+
+  test("a right click offers rename, archive and delete", async () => {
+    await openMenu();
+    expect(
+      screen.getByTestId("dashboard-menu-rename-sess_work"),
+    ).toHaveTextContent("Rename");
+    expect(
+      screen.getByTestId("dashboard-menu-archive-sess_work"),
+    ).toHaveTextContent("Archive");
+    expect(
+      screen.getByTestId("dashboard-menu-delete-sess_work"),
+    ).toHaveTextContent("Delete");
+    expect(screen.queryByTestId("dashboard-menu-stop-sess_work")).toBeNull();
+  });
+
+  test("a running card offers Stop, and that ends its turn", async () => {
+    const fetchMock = fetchAnswering({
+      ...answer,
+      sessions: [
+        ...answer.sessions,
+        {
+          id: "sess_bg",
+          status: "working",
+          title: "Background only",
+          turnActive: false,
+          backgroundRunning: 2,
+        },
+      ],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onStop = vi.fn(async () => {});
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+        onStopSession={onStop}
+      />,
+    );
+    fireEvent.contextMenu(
+      await screen.findByRole("button", {
+        name: "Open session Fixing the parser",
+      }),
+      { clientX: 40, clientY: 50 },
+    );
+    const stop = screen.getByTestId("dashboard-menu-stop-sess_work");
+    expect(stop).toHaveTextContent("Stop");
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual(["Stop", "Rename", "Archive", "Delete"]);
+    fireEvent.click(stop);
+    expect(onStop).toHaveBeenCalledWith("sess_work");
+    await waitFor(() => expect(dashboardCalls(fetchMock)).toBeGreaterThan(1));
+
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: "Open session Done" }),
+    );
+    expect(screen.queryByTestId("dashboard-menu-stop-sess_idle")).toBeNull();
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: "Open session Background only" }),
+    );
+    expect(screen.queryByTestId("dashboard-menu-stop-sess_bg")).toBeNull();
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: "Open session Deploy?, unread" }),
+    );
+    expect(screen.queryByTestId("dashboard-menu-stop-sess_wait")).toBeNull();
+  });
+
+  test("Escape discards a rename without writing it", async () => {
+    const { onRename } = await openMenu();
+    fireEvent.click(screen.getByTestId("dashboard-menu-rename-sess_work"));
+    const field = screen.getByTestId("dashboard-card-rename-sess_work");
+    expect(field.tagName).toBe("SPAN");
+    expect(field).toHaveClass("dashboard-card-title");
+    expect(field).toHaveAttribute("aria-multiline", "true");
+    expect(field).toHaveTextContent("Fixing the parser");
+    expect(field.closest("button")).toBeNull();
+    const title = document.querySelector(".dashboard-card-title");
+    expect(title).toHaveTextContent("Fixing the parser");
+    expect(title).toHaveClass("is-editing");
+
+    typeRename(field, "Parser fixes");
+    expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(false);
+    expect(onRename).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("dashboard-card-rename-sess_work")).toBeNull();
+  });
+
+  test("Enter writes the title only when it changed", async () => {
+    const { onRename } = await openMenu();
+    fireEvent.click(screen.getByTestId("dashboard-menu-rename-sess_work"));
+    const field = screen.getByTestId("dashboard-card-rename-sess_work");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onRename).not.toHaveBeenCalled();
+
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: "Open session Fixing the parser" }),
+    );
+    fireEvent.click(screen.getByTestId("dashboard-menu-rename-sess_work"));
+    const again = screen.getByTestId("dashboard-card-rename-sess_work");
+    typeRename(again, "   ");
+    fireEvent.keyDown(again, { key: "Enter" });
+    expect(onRename).not.toHaveBeenCalled();
+
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: "Open session Fixing the parser" }),
+    );
+    fireEvent.click(screen.getByTestId("dashboard-menu-rename-sess_work"));
+    const third = screen.getByTestId("dashboard-card-rename-sess_work");
+    typeRename(third, "Parser fixes");
+    fireEvent.keyDown(third, { key: "Enter" });
+    expect(onRename).toHaveBeenCalledWith("sess_work", "Parser fixes");
+    expect(screen.getByText("Parser fixes")).toBeInTheDocument();
+  });
+
+  test("leaving the field cancels the rename", async () => {
+    const { onRename } = await openMenu();
+    fireEvent.click(screen.getByTestId("dashboard-menu-rename-sess_work"));
+    const field = screen.getByTestId("dashboard-card-rename-sess_work");
+    typeRename(field, "Parser fixes");
+    fireEvent.blur(field);
+    expect(onRename).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("dashboard-card-rename-sess_work")).toBeNull();
+    expect(screen.getByText("Fixing the parser")).toBeInTheDocument();
+  });
+
+  test("delete and archive each ask, and a cancel leaves the card", async () => {
+    const { onDelete, onArchive } = await openMenu();
+    fireEvent.click(screen.getByTestId("dashboard-menu-delete-sess_work"));
+    const dialog = await screen.findByTestId("app-confirm-dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByText("Fixing the parser")).toBeInTheDocument();
+
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: "Open session Fixing the parser" }),
+    );
+    fireEvent.click(screen.getByTestId("dashboard-menu-delete-sess_work"));
+    const again = await screen.findByTestId("app-confirm-dialog");
+    await act(async () => {
+      fireEvent.click(within(again).getByRole("button", { name: "Delete" }));
+    });
+    expect(onDelete).toHaveBeenCalledWith("sess_work");
+    expect(screen.queryByText("Fixing the parser")).toBeNull();
+
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: "Open session Deploy?, unread" }),
+    );
+    fireEvent.click(screen.getByTestId("dashboard-menu-archive-sess_wait"));
+    const archive = await screen.findByTestId("app-confirm-dialog");
+    expect(archive).toHaveTextContent("Archive chat?");
+    await act(async () => {
+      fireEvent.click(within(archive).getByRole("button", { name: "Archive" }));
+    });
+    expect(onArchive).toHaveBeenCalledWith("sess_wait");
+    expect(screen.queryByText("Deploy?")).toBeNull();
   });
 });

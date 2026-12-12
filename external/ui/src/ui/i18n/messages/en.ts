@@ -366,7 +366,8 @@ export const messagesEn: Record<string, string> = {
   "dashboard.column.idleWindow": "Last {hours} h",
   "dashboard.card.open": "Open session {title}",
   "dashboard.card.openUnread": "Open session {title}, unread",
-  "dashboard.card.unread": "Unread",
+  "dashboard.card.menu": "Actions for {title}",
+  "dashboard.card.stop": "Stop",
   "dashboard.card.pinned": "Pinned",
   "dashboard.card.permission": "Permission pending",
   "dashboard.card.question": "Question pending",
@@ -511,6 +512,9 @@ export const messagesEn: Record<string, string> = {
   "confirm.session.deleteChat.title": "Delete chat?",
   "confirm.session.deleteChat.message":
     "This conversation will be permanently deleted.",
+  "confirm.session.archiveChat.title": "Archive chat?",
+  "confirm.session.archiveChat.message":
+    "This conversation will be put in the archive and leave the board.",
   "confirm.scheduler.deleteJob.title": 'Delete scheduler job "{id}"?',
   "confirm.scheduler.deleteJob.message":
     "This scheduled job will be permanently deleted.",

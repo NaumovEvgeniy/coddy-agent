@@ -152,6 +152,16 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
   if (path === "/coddy/config/schema") return json(configSchema);
   if (path === "/coddy/config")
     return json({ models: [{ model: "fake/alpha" }] });
+  if (path.startsWith("/coddy/dashboard")) {
+    return json({
+      activeCount: 1,
+      idleWindowHours: 24,
+      sessions: [
+        { id: SID, title: "A chat", status: "idle" },
+        { id: OTHER_SID, title: "Another chat", status: "working" },
+      ],
+    });
+  }
   if (path.startsWith("/coddy/sessions?")) {
     return json({
       active_count: 2,
@@ -481,16 +491,48 @@ test("the backdrop takes the swarm screen down too", async () => {
 
 // The dashboard is a screen of the rail, not a window over the chat: nothing
 // of the chat is rendered under it (the operator saw it through the board).
+test("the same dashboard card opens its chat again after returning to the board", async () => {
+  mountInChat();
+  await screen.findByTestId("chat-screen-stub");
+
+  const openBoard = async () => {
+    history.replaceState(null, "", "/#/dashboard");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await screen.findByTestId("dashboard-view");
+  };
+  const openCard = async (title: string) => {
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Open session ${title}` }),
+    );
+  };
+
+  await openBoard();
+  await openCard("Another chat");
+  await waitFor(() => expect(window.location.hash).toBe(`#/s/${OTHER_SID}`));
+  expect(screen.queryByTestId("dashboard-view")).toBeNull();
+  expect(screen.getByTestId("chat-screen-stub")).toBeTruthy();
+
+  await openBoard();
+  await openCard("Another chat");
+  await waitFor(() => expect(window.location.hash).toBe(`#/s/${OTHER_SID}`));
+  expect(screen.queryByTestId("dashboard-view")).toBeNull();
+  expect(screen.getByTestId("chat-screen-stub")).toBeTruthy();
+});
+
 test("the dashboard owns its route: the chat is not rendered under it", async () => {
   mountInChat();
   await screen.findByTestId("chat-screen-stub");
+  const chatTitle = document.title;
+  expect(chatTitle).not.toMatch(/^Dashboard/);
   history.replaceState(null, "", "/#/dashboard");
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   await screen.findByTestId("dashboard-view");
   expect(screen.queryByTestId("chat-screen-stub")).toBeNull();
+  await waitFor(() => expect(document.title).toMatch(/^Dashboard/));
   pressEscape();
   await backInChat("dashboard-view");
   expect(screen.getByTestId("chat-screen-stub")).toBeTruthy();
+  await waitFor(() => expect(document.title).toBe(chatTitle));
 });
 
 test("on a relay the swarm is home: Escape leaves it, and closes what opened over it", async () => {
