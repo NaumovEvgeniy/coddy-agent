@@ -779,6 +779,7 @@ export const messagesEn: Record<string, string> = {
     "The decisions model is asked about every shell command, local or over SSH, that you did not allow explicitly, and the command counts as unsafe once the probability of the unsafe option reaches the threshold. A command longer than the model reads counts as unsafe too: frida-decisions reads 512 tokens, clef-flash 8192. The check needs a NeuralDeep credential on the neuraldeep provider row.",
   "settings.group.scheduler.jobs": "Jobs",
   "settings.group.logger.main": "Logger settings",
+  "settings.group.dashboard.main": "Dashboard settings",
   "settings.group.sessions.storage": "Storage",
   "settings.group.sessions.storageDesc":
     "Where session bundles are stored on the machine running coddy.",
@@ -1421,6 +1422,15 @@ export const messagesEn: Record<string, string> = {
   "settings.schema.sessions.dir.desc":
     "Override sessions root; empty resolves under CODDY_HOME.",
   "settings.schema.sessions.dir.ph": "${CODDY_HOME}/sessions",
+  "settings.schema.dashboard.label": "Dashboard",
+  "settings.schema.dashboard.desc":
+    "The session dashboard of the web UI: sessions grouped by what they are doing now.",
+  "settings.schema.dashboard.enable.label": "Show the dashboard",
+  "settings.schema.dashboard.enable.desc":
+    "Show the Dashboard screen in the web UI. The HTTP endpoint answers either way.",
+  "settings.schema.dashboard.idle_window_hours.label": "Idle window (hours)",
+  "settings.schema.dashboard.idle_window_hours.desc":
+    "How long a finished session stays in the done column. 0 means the default of 24 hours.",
   "settings.schema.gateways.label": "Messenger gateways",
   "settings.schema.gateways.telegram.label": "Telegram",
   "settings.schema.gateways.telegram.desc": "Telegram bot adapter settings.",

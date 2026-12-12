@@ -796,6 +796,7 @@ export const messagesRu: Record<string, string> = {
     "Модель decisions получает каждую команду оболочки, локальную или через SSH, которую вы не разрешили явно, и команда считается небезопасной, когда вероятность небезопасного варианта достигает порога. Команда длиннее того, что читает модель, тоже считается небезопасной, frida-decisions читает 512 токенов, clef-flash 8192. Для проверки нужны учётные данные NeuralDeep в строке провайдера neuraldeep.",
   "settings.group.scheduler.jobs": "Задания",
   "settings.group.logger.main": "Настройки логирования",
+  "settings.group.dashboard.main": "Настройки дашборда",
   "settings.group.sessions.storage": "Хранилище",
   "settings.group.sessions.storageDesc":
     "Где на машине с coddy хранятся бандлы сессий.",
@@ -1461,6 +1462,15 @@ export const messagesRu: Record<string, string> = {
   "settings.schema.sessions.dir.desc":
     "Переопределение корня сессий; пусто — внутри CODDY_HOME.",
   "settings.schema.sessions.dir.ph": "${CODDY_HOME}/sessions",
+  "settings.schema.dashboard.label": "Дашборд",
+  "settings.schema.dashboard.desc":
+    "Дашборд сессий веб-интерфейса: сессии сгруппированы по тому, чем они заняты сейчас.",
+  "settings.schema.dashboard.enable.label": "Показывать дашборд",
+  "settings.schema.dashboard.enable.desc":
+    "Показывать экран дашборда в веб-интерфейсе. HTTP-эндпоинт отвечает независимо от этого.",
+  "settings.schema.dashboard.idle_window_hours.label": "Окно простоя (часы)",
+  "settings.schema.dashboard.idle_window_hours.desc":
+    "Сколько времени завершённая сессия остаётся в колонке завершённых. 0 — значение по умолчанию, 24 часа.",
   "settings.schema.gateways.label": "Шлюзы мессенджеров",
   "settings.schema.gateways.telegram.label": "Telegram",
   "settings.schema.gateways.telegram.desc": "Настройки адаптера Telegram-бота.",
