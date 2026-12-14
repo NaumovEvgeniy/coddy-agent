@@ -157,4 +157,10 @@ func TestDashboardListsRootSessionsWithinTheIdleWindow(t *testing.T) {
 	if got, _ := read("?limit=1"); len(got) != 1 || got[0] != "sess_unread" {
 		t.Fatalf("limited listing = %v, want just sess_unread", got)
 	}
+	if got, _ := read("?limit=1&cursor=1"); len(got) != 1 || got[0] != "sess_recent" {
+		t.Fatalf("second page = %v, want just sess_recent", got)
+	}
+	if got, _ := read("?all=true&limit=1"); len(got) != 2 || got[0] != "sess_unread" || got[1] != "sess_recent" {
+		t.Fatalf("all=true listing = %v, want both sessions in one snapshot", got)
+	}
 }

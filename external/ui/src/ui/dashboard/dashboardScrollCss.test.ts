@@ -39,6 +39,13 @@ test("the board body does not scroll", () => {
   expect(body).not.toMatch(/overflow: auto;/);
 });
 
+test("a tall provider strip scrolls inside its own bounded height", () => {
+  const providers = rule(".dashboard-providers");
+  expect(providers).toMatch(/max-height: clamp\(96px, 28vh, 240px\);/);
+  expect(providers).toMatch(/overflow-y: auto;/);
+  expect(providers).toMatch(/overscroll-behavior: contain;/);
+});
+
 test("a column scrolls its own cards inside the height the board has left", () => {
   const columns = rule(".dashboard-columns");
   expect(columns).toMatch(/grid-template-rows: minmax\(0, 1fr\);/);

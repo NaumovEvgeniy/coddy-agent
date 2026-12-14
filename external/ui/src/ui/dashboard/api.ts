@@ -14,18 +14,24 @@ function getJSON(path: string, signal?: AbortSignal): Promise<Response> {
 }
 
 /**
- * Reads the session dashboard. `signal` cancels a poll whose screen went away,
- * so a slow answer never lands on a closed one.
+ * Reads the whole dashboard in one snapshot. The paginated route remains for
+ * API clients, while the board asks for every eligible row at once so offset
+ * pages cannot shift under a live board. `signal` cancels a poll whose screen
+ * went away, so a slow answer never lands on a closed one.
  */
 export async function fetchDashboard(
-  limit: number = DASHBOARD_LIMIT,
+  _limit: number = DASHBOARD_LIMIT,
   signal?: AbortSignal,
 ): Promise<DashboardAnswer> {
-  const res = await getJSON(`/coddy/dashboard?limit=${limit}`, signal);
+  const res = await getJSON("/coddy/dashboard?all=true", signal);
   if (!res.ok) {
     throw new Error(`${res.status}`);
   }
-  return (await res.json()) as DashboardAnswer;
+  return {
+    ...((await res.json()) as DashboardAnswer),
+    nextCursor: null,
+    hasMore: false,
+  };
 }
 
 /**

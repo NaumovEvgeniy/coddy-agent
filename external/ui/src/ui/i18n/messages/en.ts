@@ -352,6 +352,11 @@ export const messagesEn: Record<string, string> = {
   "dashboard.loading": "Loading sessions",
   "dashboard.error.title": "The dashboard could not be loaded",
   "dashboard.error.note": "Showing the last answer.",
+  "dashboard.deleteError": "Could not delete the chat: {error}",
+  "dashboard.archiveError":
+    "The chat stayed on the board: the server refused to archive it.",
+  "dashboard.archiveErrorSome":
+    "Some chats stayed on the board: the server refused to archive them.",
   "dashboard.retry": "Retry",
   "dashboard.disabled.title": "The dashboard is off",
   "dashboard.disabled.text":
@@ -3185,6 +3190,7 @@ export const messagesEn: Record<string, string> = {
     "Open branch switches in a dedicated worktree",
   "workspace.folderPicker": "Choose folder",
   "workspace.branchPicker": "Choose branch",
+  "workspace.noFolderChosen": "Choose a folder first",
   "workspace.recent": "Recent",
   "workspace.filterRecent": "Filter recent folders",
   "workspace.filterBranches": "Filter branches",

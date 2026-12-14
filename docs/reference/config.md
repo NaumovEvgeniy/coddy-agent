@@ -482,7 +482,7 @@ The session dashboard of the web UI: sessions grouped by what they are doing now
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `dashboard.enable` | boolean or null | true | Show the Dashboard screen in the web UI. The HTTP endpoint answers either way. |
-| `dashboard.idle_window_hours` | integer | 24 | How long a finished session stays in the done column. 0 means the default of 24 hours. |
+| `dashboard.idle_window_hours` | integer | 24 | How long a finished session stays in the done column. 0 means the default of 24 hours. At most 8760 hours (one year). |
 
 ### `decisions`
 

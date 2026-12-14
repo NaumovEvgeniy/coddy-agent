@@ -555,7 +555,7 @@ Closing a screen with Escape
 - Session id is generated client side only after the first message is sent from a new chat.
 - Session id is persisted in the URL fragment.
   - Recommended format `#/s/<sessionId>`
-- The browser tab shows **chat title · project**. On the dashboard it shows **Dashboard · N active sessions** instead, and **Dashboard** until that count is known; leaving the board restores the chat title. It uses the same title as the chat header, including when you open an archived chat from a direct link. For a Git project, the tab names the main checkout even when the chat runs in a linked worktree. Outside Git, it uses the workspace folder name.
+- The browser tab shows **chat title · project**. On the dashboard it shows the board's card counts instead, one number per column in the board's order (**1/2/3/4/5** for five columns), and **Dashboard** alone until the board has an answer; leaving the board restores the chat title. It uses the same title as the chat header, including when you open an archived chat from a direct link. For a Git project, the tab names the main checkout even when the chat runs in a linked worktree. Outside Git, it uses the workspace folder name.
   ![The browser tab shows chat title and project.](../assets/web-ui/browser-tab-session-title-dark-1280.png)
   *The browser tab shows chat title · project.*
 - Unsent composer text may be kept as a client-only draft session.

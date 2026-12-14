@@ -1,7 +1,13 @@
 package config
 
+import "fmt"
+
 // DefaultDashboardIdleWindowHours is the idle window a config that names none gets.
 const DefaultDashboardIdleWindowHours = 24
+
+// MaxDashboardIdleWindowHours bounds the idle window so its duration cannot
+// overflow time.Duration. One year is far beyond any useful board window.
+const MaxDashboardIdleWindowHours = 24 * 365
 
 // Dashboard is the YAML dashboard section (key dashboard): the session
 // dashboard of the web UI.
@@ -23,6 +29,14 @@ func (d *Dashboard) ApplyDefaults() {
 	if d.IdleWindowHours <= 0 {
 		d.IdleWindowHours = DefaultDashboardIdleWindowHours
 	}
+}
+
+// Validate checks bounds after defaults.
+func (d Dashboard) Validate() error {
+	if d.IdleWindowHours > MaxDashboardIdleWindowHours {
+		return fmt.Errorf("idle_window_hours must be at most %d hours", MaxDashboardIdleWindowHours)
+	}
+	return nil
 }
 
 // IsEnabled reports whether the web UI shows the dashboard. A config built

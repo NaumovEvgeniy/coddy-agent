@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/EvilFreelancer/coddy-agent/internal/bgtask"
@@ -76,6 +78,9 @@ func (s *Server) coddyDashboard(w http.ResponseWriter, r *http.Request) {
 	windowHours := config.DefaultDashboardIdleWindowHours
 	if cfg := s.activeCfg(); cfg != nil && cfg.Dashboard.IdleWindowHours > 0 {
 		windowHours = cfg.Dashboard.IdleWindowHours
+	}
+	if windowHours > config.MaxDashboardIdleWindowHours {
+		windowHours = config.MaxDashboardIdleWindowHours
 	}
 	window := time.Duration(windowHours) * time.Hour
 
@@ -183,14 +188,38 @@ func (s *Server) coddyDashboard(w http.ResponseWriter, r *http.Request) {
 		return rows[i].at.After(rows[j].at)
 	})
 
-	limit, _ := parseLimitCursor(r.URL.Query())
-	end := limit
-	if end > len(rows) {
-		end = len(rows)
+	query := r.URL.Query()
+	allRows := false
+	switch strings.ToLower(strings.TrimSpace(query.Get("all"))) {
+	case "1", "true", "yes":
+		allRows = true
 	}
-	sessions := make([]map[string]interface{}, 0, end)
-	for _, row := range rows[:end] {
-		sessions = append(sessions, row.ent)
+	sessions := make([]map[string]interface{}, 0, len(rows))
+	var nextCursor interface{}
+	hasMore := false
+	if allRows {
+		// One scan is one snapshot: the dashboard screen reads every row in
+		// one answer so ids cannot shift across offset pages while it reads.
+		for _, row := range rows {
+			sessions = append(sessions, row.ent)
+		}
+	} else {
+		limit, offset := parseLimitCursor(query)
+		start := offset
+		if start > len(rows) {
+			start = len(rows)
+		}
+		end := start + limit
+		if end > len(rows) {
+			end = len(rows)
+		}
+		for _, row := range rows[start:end] {
+			sessions = append(sessions, row.ent)
+		}
+		if end < len(rows) {
+			nextCursor = strconv.Itoa(end)
+			hasMore = true
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -199,6 +228,8 @@ func (s *Server) coddyDashboard(w http.ResponseWriter, r *http.Request) {
 		"generatedAt":     now.UTC().Format(time.RFC3339),
 		"activeCount":     snap.activeCount,
 		"idleWindowHours": windowHours,
+		"nextCursor":      nextCursor,
+		"hasMore":         hasMore,
 		"sessions":        sessions,
 	})
 }

@@ -173,7 +173,10 @@ export function SessionCard({
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
   onArchive: (id: string) => void;
-  /** Ends the session's own turn. Offered only while that turn is running. */
+  /**
+   * Ends the session's own turn. Offered while that turn is active,
+   * prompt-waiting included.
+   */
   onStop?: (id: string) => void;
   /** Whether this card is part of the board's selection. */
   selected?: boolean;
@@ -246,7 +249,9 @@ export function SessionCard({
       icon: <ListIcon />,
     });
   }
-  const turnRunning = status === "working" && session.turnActive === true;
+  // A waiting permission or question prompt keeps the turn active even though
+  // the row sits in Waiting, so Stop follows the turn itself, not the column.
+  const turnRunning = session.turnActive === true;
   const cardRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const editorRef = useRef<HTMLSpanElement>(null);

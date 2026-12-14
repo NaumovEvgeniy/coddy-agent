@@ -539,7 +539,7 @@ test("dashboard settings are one fieldset, legend on the frame, both fields insi
   const { container } = render(
     <Harness
       schema={dashboardSchema}
-      groups={objectSectionGroups("dashboard")}
+      groups={objectSectionGroups("dashboard") ?? []}
       domain="dashboard"
       initial={{ enable: true, idle_window_hours: 24 }}
     />,

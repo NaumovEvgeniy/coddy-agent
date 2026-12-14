@@ -33,6 +33,16 @@ export const DASHBOARD_POLL_MS = 10_000;
 export const DASHBOARD_CREATE_RETRY_MS = 500;
 
 /**
+ * A board read that has not answered in this long is given up on: its request is
+ * aborted, so the next poll - or an explicit refresh - can take its place. Without
+ * this, one hung request is joined by every poll forever and the board stops
+ * changing at all.
+ */
+export const DASHBOARD_READ_TIMEOUT_MS = 30_000;
+/** How long to wait before asking again after a read whose answer was dropped. */
+export const DASHBOARD_STALE_RETRY_MS = 500;
+
+/**
  * The columns in the order the screen shows them: a running turn, background
  * work that outlives it, what waits for the person, what failed, what is done.
  * The server sorts inside each.
@@ -80,6 +90,7 @@ export default function DashboardView({
   onDeleteSession,
   onArchiveSession,
   onStopSession,
+  onNewChatOpen,
 }: {
   onClose: () => void;
   onOpenSession: (id: string) => void;
@@ -91,14 +102,22 @@ export default function DashboardView({
   createdSession?: DashboardCreatedSession | null;
   onRenameSession?: (id: string, title: string) => void;
   onDeleteSession?: (id: string) => void | Promise<void>;
-  onArchiveSession?: (id: string) => void | Promise<void>;
+  onArchiveSession?: (id: string) => boolean | Promise<boolean>;
   /** Ends that session's turn, the same way the composer's Stop does. */
   onStopSession?: (id: string) => void | Promise<void>;
+  /** Opens the new-chat dialog. App takes it as the dialog's "New chat": the
+   *  selectors and the workspace choice start fresh every time it opens, while
+   *  the text and the attachments typed on the board are kept. */
+  onNewChatOpen?: () => void;
 }) {
   const { t, tp } = useT();
   const confirm = useConfirm();
   const [answer, setAnswer] = useState<DashboardAnswer | null>(null);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  // A refused archive, said on the board: App restores the History row itself
+  // and does not throw, so the board is the only place this failure can show.
+  const [archiveError, setArchiveError] = useState("");
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -110,10 +129,19 @@ export default function DashboardView({
   const selectAnchor = useRef<string | null>(null);
   /** The board itself, where focus lands when a selection goes away. */
   const boardRef = useRef<HTMLDivElement | null>(null);
-  const request = useRef<AbortController | null>(null);
+  const request = useRef<{
+    controller: AbortController;
+    promise: Promise<DashboardAnswer | undefined>;
+    /** The mutation generation this read was taken against. */
+    generation: number;
+  } | null>(null);
+  // Every local mutation bumps this. A read that started before the mutation
+  // must not put the pre-mutation snapshot back over the patched board.
+  const mutationGeneration = useRef(0);
 
   const patchSessions = useCallback(
     (change: (rows: DashboardSession[]) => DashboardSession[]) => {
+      mutationGeneration.current += 1;
       setAnswer((prev) => {
         if (!prev) return prev;
         return { ...prev, sessions: change(prev.sessions ?? []) };
@@ -142,7 +170,13 @@ export default function DashboardView({
         initialFocus: "confirm",
       });
       if (!ok) return;
-      await onDeleteSession?.(id);
+      try {
+        await onDeleteSession?.(id);
+      } catch (e) {
+        setActionError(e instanceof Error ? e.message : String(e));
+        return;
+      }
+      setActionError("");
       patchSessions((rows) => rows.filter((row) => row.id !== id));
     },
     [confirm, onDeleteSession, patchSessions, t],
@@ -157,41 +191,111 @@ export default function DashboardView({
         initialFocus: "confirm",
       });
       if (!ok) return;
-      await onArchiveSession?.(id);
+      // The card leaves the board only once the server has agreed. App's
+      // archive does not throw when the PATCH is refused - it puts the History
+      // row back and says so on it - so removing the card here would hide the
+      // failure and show a board the server does not have. Saying it on the
+      // board is this screen's own job.
+      const settled = await onArchiveSession?.(id);
+      if (settled === false) {
+        setArchiveError(t("dashboard.archiveError"));
+        return;
+      }
+      setArchiveError("");
       patchSessions((rows) => rows.filter((row) => row.id !== id));
     },
     [confirm, onArchiveSession, patchSessions, t],
   );
 
   const stopRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A dropped answer must not be the board's last word: when a read came back
+  // stale (a local move landed while it was out) or was given up on by the
+  // watchdog, one more read follows shortly.
+  const staleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
     () => () => {
       if (stopRetry.current !== null) clearTimeout(stopRetry.current);
+      if (staleTimerRef.current !== null) clearTimeout(staleTimerRef.current);
     },
     [],
   );
 
-  const read = useCallback(async (): Promise<DashboardAnswer | undefined> => {
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    try {
-      const next = await fetchDashboard(undefined, controller.signal);
-      if (controller.signal.aborted) return undefined;
-      setAnswer(next);
-      setError("");
-      setNow(Date.now());
-      return next;
-    } catch (e) {
-      if (controller.signal.aborted) return undefined;
-      setError(e instanceof Error ? e.message : String(e));
-      return undefined;
-    } finally {
-      if (request.current === controller) request.current = null;
-      if (!controller.signal.aborted) setLoading(false);
-    }
+  const readRef = useRef<
+    | ((opts?: { force?: boolean }) => Promise<DashboardAnswer | undefined>)
+    | null
+  >(null);
+  const queueStaleRead = useCallback(() => {
+    if (staleTimerRef.current !== null) return;
+    staleTimerRef.current = setTimeout(() => {
+      staleTimerRef.current = null;
+      void readRef.current?.({ force: true });
+    }, DASHBOARD_STALE_RETRY_MS);
   }, []);
+
+  const read = useCallback(
+    async (opts?: {
+      force?: boolean;
+    }): Promise<DashboardAnswer | undefined> => {
+      // A slow answer keeps its request: the periodic poll joins it instead of
+      // aborting it every ten seconds and starving the board forever. Explicit
+      // refreshes, and the post-send reads, replace it. A request that started
+      // before a local move joined instead of replaced would answer with the
+      // board of the past, so only a current one is joined.
+      if (request.current && !opts?.force) {
+        if (request.current.generation === mutationGeneration.current) {
+          return request.current.promise;
+        }
+      }
+      request.current?.controller.abort();
+      const controller = new AbortController();
+      const generation = mutationGeneration.current;
+      // A fetch that never answers would hold the slot for every poll after it.
+      let watchdogFired = false;
+      const watchdog = setTimeout(() => {
+        watchdogFired = true;
+        controller.abort();
+        setLoading(false);
+        request.current = null;
+        queueStaleRead();
+      }, DASHBOARD_READ_TIMEOUT_MS);
+      const run = (async () => {
+        try {
+          const next = await fetchDashboard(undefined, controller.signal);
+          if (controller.signal.aborted) return undefined;
+          if (generation !== mutationGeneration.current) {
+            queueStaleRead();
+            return undefined;
+          }
+          setAnswer(next);
+          setError("");
+          setNow(Date.now());
+          return next;
+        } catch (e) {
+          if (controller.signal.aborted) {
+            if (watchdogFired) queueStaleRead();
+            return undefined;
+          }
+          if (generation !== mutationGeneration.current) {
+            queueStaleRead();
+            return undefined;
+          }
+          setError(e instanceof Error ? e.message : String(e));
+          return undefined;
+        } finally {
+          clearTimeout(watchdog);
+          if (request.current?.controller === controller) {
+            request.current = null;
+          }
+          if (!controller.signal.aborted) setLoading(false);
+        }
+      })();
+      request.current = { controller, promise: run, generation };
+      return run;
+    },
+    [queueStaleRead],
+  );
+  readRef.current = read;
 
   // A chat started from this screen: read it at once, and once more if that
   // answer did not have it yet. The ten-second poll is too slow to be the
@@ -202,11 +306,20 @@ export default function DashboardView({
     let cancelled = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     void (async () => {
-      const first = await read();
-      if (cancelled || !first) return;
+      const first = await read({ force: true });
+      if (cancelled) return;
+      // A dropped answer (a local move landed while it was out, or the read was
+      // given up on) says nothing about the new card: look again rather than
+      // leaving the board without it until the next poll.
+      if (!first) {
+        retry = setTimeout(() => {
+          if (!cancelled) void read({ force: true });
+        }, DASHBOARD_CREATE_RETRY_MS);
+        return;
+      }
       if ((first.sessions ?? []).some((session) => session.id === id)) return;
       retry = setTimeout(() => {
-        if (!cancelled) void read();
+        if (!cancelled) void read({ force: true });
       }, DASHBOARD_CREATE_RETRY_MS);
     })();
     return () => {
@@ -227,7 +340,8 @@ export default function DashboardView({
     }, DASHBOARD_POLL_MS);
     return () => {
       clearInterval(timer);
-      request.current?.abort();
+      request.current?.controller.abort();
+      request.current = null;
     };
   }, [enabled, read]);
 
@@ -236,13 +350,41 @@ export default function DashboardView({
   // waiting for the next ten-second tick.
   useEffect(() => {
     if (!enabled) return undefined;
-    const onVisible = () => {
-      if (!document.hidden) void read();
+    let disposed = false;
+    let followUp = false;
+    let watched: Promise<DashboardAnswer | undefined> | null = null;
+    let refresh: () => void = () => {};
+    const watch = (promise: Promise<DashboardAnswer | undefined>) => {
+      if (watched === promise) return;
+      watched = promise;
+      void promise.then(() => {
+        if (watched === promise) watched = null;
+        if (disposed || !followUp) return;
+        followUp = false;
+        refresh();
+      });
     };
-    const onAttention = () => void read();
+    refresh = () => {
+      if (disposed) return;
+      if (request.current) {
+        // Join the read already running and take one more after it settles:
+        // repeated attention notices must not abort a slow board read.
+        followUp = true;
+        watch(request.current.promise);
+        return;
+      }
+      watch(read());
+    };
+    const onVisible = () => {
+      if (!document.hidden) refresh();
+    };
+    const onAttention = () => refresh();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener(ATTENTION_EVENT, onAttention);
     return () => {
+      disposed = true;
+      followUp = false;
+      watched = null;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener(ATTENTION_EVENT, onAttention);
     };
@@ -252,7 +394,7 @@ export default function DashboardView({
     (id: string) => {
       void (async () => {
         await onStopSession?.(id);
-        const next = await read();
+        const next = await read({ force: true });
         if (stopRetry.current !== null) clearTimeout(stopRetry.current);
         const still = (next?.sessions ?? []).some(
           (row) => row.id === id && row.turnActive,
@@ -260,7 +402,7 @@ export default function DashboardView({
         if (!still) return;
         stopRetry.current = setTimeout(() => {
           stopRetry.current = null;
-          void read();
+          void read({ force: true });
         }, DASHBOARD_CREATE_RETRY_MS);
       })();
     },
@@ -311,13 +453,26 @@ export default function DashboardView({
   }, []);
 
   const toggleSelected = useCallback((id: string) => {
-    selectAnchor.current = id;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
+        if (selectAnchor.current === id) {
+          // The anchor must name a selected card: with nothing left picked the
+          // next shift-click selects that card alone, never a stale range.
+          selectAnchor.current = null;
+          const order = boardOrderRef.current;
+          for (let i = order.length - 1; i >= 0; i--) {
+            const rowId = order[i];
+            if (rowId && next.has(rowId)) {
+              selectAnchor.current = rowId;
+              break;
+            }
+          }
+        }
       } else {
         next.add(id);
+        selectAnchor.current = id;
       }
       return next;
     });
@@ -378,9 +533,30 @@ export default function DashboardView({
       initialFocus: "confirm",
     });
     if (!ok) return;
-    const ids = new Set(selectedRows);
-    for (const id of selectedRows) await onArchiveSession?.(id);
-    patchSessions((rows) => rows.filter((row) => !ids.has(row.id)));
+    // Same rule as the single card: only the conversations the server agreed
+    // to put away leave the board. The refused ones stay selected, so the
+    // operator can see what did not move and try again.
+    const settled: string[] = [];
+    const refused: string[] = [];
+    for (const id of selectedRows) {
+      // Only a plain "no" from the handler keeps a card: a handler that says
+      // nothing has refused nothing.
+      if ((await onArchiveSession?.(id)) === false) refused.push(id);
+      else settled.push(id);
+    }
+    const gone = new Set(settled);
+    patchSessions((rows) => rows.filter((row) => !gone.has(row.id)));
+    if (refused.length === 0) setArchiveError("");
+    else
+      setArchiveError(
+        refused.length === 1
+          ? t("dashboard.archiveError")
+          : t("dashboard.archiveErrorSome"),
+      );
+    if (refused.length > 0) {
+      setSelectedIds(new Set(refused));
+      return;
+    }
     clearSelection();
   }, [
     clearSelection,
@@ -402,9 +578,25 @@ export default function DashboardView({
       initialFocus: "confirm",
     });
     if (!ok) return;
-    const ids = new Set(selectedRows);
-    for (const id of selectedRows) await onDeleteSession?.(id);
-    patchSessions((rows) => rows.filter((row) => !ids.has(row.id)));
+    const deleted = new Set<string>();
+    let failure = "";
+    for (const id of selectedRows) {
+      try {
+        await onDeleteSession?.(id);
+        deleted.add(id);
+      } catch (e) {
+        if (!failure) failure = e instanceof Error ? e.message : String(e);
+      }
+    }
+    if (deleted.size > 0) {
+      patchSessions((rows) => rows.filter((row) => !deleted.has(row.id)));
+    }
+    if (failure) {
+      // Keep the failed cards (and their selection) on the board.
+      setActionError(failure);
+      return;
+    }
+    setActionError("");
     clearSelection();
   }, [
     clearSelection,
@@ -425,9 +617,9 @@ export default function DashboardView({
   const columnCounts = COLUMNS.map((status) => byStatus[status].length);
   const columnCountsLabel = columnCounts.join("/");
 
-  // The tab keeps the chat it was opened from unless this screen names it.
-  // The counts say what is on the board at a glance, and follow every card
-  // that moves between columns as the board is read again.
+  // The tab names the board by what is on it: one count per column, in the
+  // board's order, following every card that moves as the board is read again.
+  // Leaving the board restores the chat title.
   useLayoutEffect(() => {
     document.title =
       enabled && answer ? columnCountsLabel : t("dashboard.title");
@@ -455,7 +647,12 @@ export default function DashboardView({
             <button
               type="button"
               className="settings-btn dashboard-new-chat"
-              onClick={() => setNewChatOpen(true)}
+              onClick={() => {
+                // The board asks App for a fresh chat: the selectors and the
+                // workspace choice start over, the text typed here stays.
+                onNewChatOpen?.();
+                setNewChatOpen(true);
+              }}
               data-testid="dashboard-new-chat"
             >
               <IconPlus />
@@ -503,12 +700,30 @@ export default function DashboardView({
                 <button
                   type="button"
                   className="settings-btn"
-                  onClick={() => void read()}
+                  onClick={() => void read({ force: true })}
                   data-testid="dashboard-retry"
                 >
                   {t("dashboard.retry")}
                 </button>
               )}
+            </div>
+          ) : null}
+          {actionError ? (
+            <div
+              className="dashboard-error"
+              role="alert"
+              data-testid="dashboard-delete-error"
+            >
+              <span>{t("dashboard.deleteError", { error: actionError })}</span>
+            </div>
+          ) : null}
+          {archiveError ? (
+            <div
+              className="dashboard-error"
+              role="alert"
+              data-testid="dashboard-archive-error"
+            >
+              <span>{archiveError}</span>
             </div>
           ) : null}
           {!answer && loading ? (

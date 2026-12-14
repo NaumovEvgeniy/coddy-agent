@@ -559,6 +559,43 @@ describe("the card menu", () => {
     expect(screen.queryByTestId("dashboard-menu-stop-sess_wait")).toBeNull();
   });
 
+  test("a waiting card whose own turn is active offers Stop", async () => {
+    const fetchMock = fetchAnswering({
+      ...answer,
+      sessions: [
+        {
+          id: "sess_wait_active",
+          status: "waiting",
+          title: "Waiting on permission",
+          permissionPending: true,
+          turnActive: true,
+        },
+      ],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onStop = vi.fn(async () => {});
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+        onStopSession={onStop}
+      />,
+    );
+    fireEvent.contextMenu(
+      await screen.findByRole("button", {
+        name: "Open session Waiting on permission",
+      }),
+      { clientX: 40, clientY: 50 },
+    );
+    const stop = screen.getByTestId("dashboard-menu-stop-sess_wait_active");
+    expect(stop).toHaveTextContent("Stop");
+    fireEvent.click(stop);
+    expect(onStop).toHaveBeenCalledWith("sess_wait_active");
+  });
+
   test("Escape discards a rename without writing it", async () => {
     const { onRename } = await openMenu();
     fireEvent.click(screen.getByTestId("dashboard-menu-rename-sess_work"));
@@ -647,6 +684,74 @@ describe("the card menu", () => {
     expect(onArchive).toHaveBeenCalledWith("sess_wait");
     expect(screen.queryByText("Deploy?")).toBeNull();
   });
+
+  test("a failed delete keeps the card and reports the error", async () => {
+    vi.stubGlobal("fetch", fetchAnswering());
+    const onDelete = vi.fn(async () => {
+      throw new Error("500");
+    });
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+        onDeleteSession={onDelete}
+      />,
+    );
+    fireEvent.contextMenu(
+      await screen.findByRole("button", {
+        name: "Open session Fixing the parser",
+      }),
+      { clientX: 40, clientY: 50 },
+    );
+    fireEvent.click(screen.getByTestId("dashboard-menu-delete-sess_work"));
+    const dialog = await screen.findByTestId("app-confirm-dialog");
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    });
+    expect(
+      await screen.findByTestId("dashboard-delete-error"),
+    ).toHaveTextContent("Could not delete the chat: 500");
+    expect(screen.getByText("Fixing the parser")).toBeInTheDocument();
+  });
+
+  // App's archive does not throw when the PATCH is refused: it puts the History
+  // row back itself and says so on it. Taking the card away regardless would
+  // hide the failure and show a board the server does not have.
+  test("an archive the server refuses keeps the card on the board", async () => {
+    vi.stubGlobal("fetch", fetchAnswering());
+    const onArchive = vi.fn(async () => false);
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+        onArchiveSession={onArchive}
+      />,
+    );
+    fireEvent.contextMenu(
+      await screen.findByRole("button", {
+        name: "Open session Fixing the parser",
+      }),
+      { clientX: 40, clientY: 50 },
+    );
+    fireEvent.click(screen.getByTestId("dashboard-menu-archive-sess_work"));
+    const dialog = await screen.findByTestId("app-confirm-dialog");
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
+    });
+    expect(onArchive).toHaveBeenCalledWith("sess_work");
+    expect(screen.getByText("Fixing the parser")).toBeInTheDocument();
+    // The refusal is said on the board: App restores the History row itself and
+    // does not throw, so nothing else would tell the operator what happened.
+    expect(screen.getByTestId("dashboard-archive-error")).toHaveTextContent(
+      "The chat stayed on the board",
+    );
+  });
 });
 
 describe("selection", () => {
@@ -715,6 +820,16 @@ describe("selection", () => {
     expect(selection()).toHaveTextContent("1 chat selected");
   });
 
+  test("deselecting the last picked card clears the range anchor", async () => {
+    await renderBoard();
+    pick(0);
+    pick(0);
+    expect(selection()).toBeNull();
+    pick(3, { shiftKey: true });
+    expect(picked()).toEqual([false, false, false, true, false]);
+    expect(selection()).toHaveTextContent("1 chat selected");
+  });
+
   test("archive acts on every selected card after asking once", async () => {
     const onArchive = vi.fn();
     await renderBoard({ onArchiveSession: onArchive });
@@ -733,6 +848,34 @@ describe("selection", () => {
     expect(screen.queryByText("Fixing the parser")).toBeNull();
     expect(screen.queryByText("Deploy?")).toBeNull();
     expect(selection()).toBeNull();
+  });
+
+  // App's archive answers false for a card the server refused to put away; the
+  // rest of the selection still moves, and the refused one stays on the board.
+  test("a refused card out of a selection stays while the rest moves", async () => {
+    const onArchive = vi.fn(async (id: string) => id !== "sess_work");
+    await renderBoard({ onArchiveSession: onArchive });
+    pick(0);
+    pick(2);
+    fireEvent.click(screen.getByTestId("dashboard-selection-archive"));
+    const dialog = await screen.findByTestId("app-confirm-dialog");
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
+    });
+    // The refused conversation keeps its card; the one the server took leaves.
+    expect(onArchive.mock.calls.map(([id]) => id).sort()).toEqual([
+      "sess_wait",
+      "sess_work",
+    ]);
+    expect(screen.getByText("Fixing the parser")).toBeInTheDocument();
+    expect(screen.queryByText("Deploy?")).toBeNull();
+    // The refused card stays selected, so the operator sees what did not move.
+    expect(screen.getByTestId("dashboard-selection")).toHaveTextContent(
+      "1 chat selected",
+    );
+    expect(screen.getByTestId("dashboard-archive-error")).toHaveTextContent(
+      "The chat stayed on the board",
+    );
   });
 
   test("delete asks with the count, and a cancel keeps the selection", async () => {

@@ -133,6 +133,12 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
+  /* Many quota windows must not squeeze the session columns away: the strip
+     keeps its own bounded height and scrolls its data instead. */
+  max-height: clamp(96px, 28vh, 240px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   border: 1px solid mix-text(8%);
   border-radius: var(--radius);
   background: var(--coddy-surface-subtle);

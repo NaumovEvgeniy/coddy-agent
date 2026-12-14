@@ -1177,9 +1177,10 @@
         },
         "idle_window_hours": {
           "type": "integer",
-          "description": "How long a finished session stays in the done column. 0 means the default of 24 hours.",
+          "description": "How long a finished session stays in the done column. 0 means the default of 24 hours. At most 8760 hours (one year).",
           "default": 24,
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 8760
         }
       }
     },

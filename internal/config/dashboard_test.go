@@ -25,3 +25,12 @@ func TestDashboardApplyDefaults(t *testing.T) {
 		t.Fatalf("a negative window = %d, want the default", d.IdleWindowHours)
 	}
 }
+
+func TestDashboardValidate(t *testing.T) {
+	if err := (Dashboard{IdleWindowHours: MaxDashboardIdleWindowHours}).Validate(); err != nil {
+		t.Fatalf("at the upper bound: %v", err)
+	}
+	if err := (Dashboard{IdleWindowHours: MaxDashboardIdleWindowHours + 1}).Validate(); err == nil {
+		t.Fatal("a window above the upper bound must be refused")
+	}
+}

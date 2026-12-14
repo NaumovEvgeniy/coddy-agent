@@ -61,6 +61,10 @@ export type DashboardAnswer = {
   activeCount?: number;
   /** The window the server groups idle sessions by, from the configuration. */
   idleWindowHours?: number;
+  /** Offset token for the next page, null when this answer is the last. */
+  nextCursor?: string | null;
+  /** Whether the server holds more rows after this answer. */
+  hasMore?: boolean;
   sessions?: DashboardSession[];
 };
 

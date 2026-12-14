@@ -504,8 +504,8 @@ dashboard.enable:
   en: "Show the Dashboard screen in the web UI. The HTTP endpoint answers either way."
   ru: "Показывать экран дашборда в веб-интерфейсе. HTTP-эндпоинт отвечает независимо от этого."
 dashboard.idle_window_hours:
-  en: "How long a finished session stays in the done column. 0 means the default of 24 hours."
-  ru: "Сколько времени завершённая сессия остаётся в колонке завершённых. 0 - значение по умолчанию, 24 часа."
+  en: "How long a finished session stays in the done column. 0 means the default of 24 hours. At most 8760 hours (one year)."
+  ru: "Сколько времени завершённая сессия остаётся в колонке завершённых. 0 - значение по умолчанию, 24 часа. Не больше 8760 часов (одного года)."
 compaction:
   en: "Summarizes older conversation history so long sessions keep fitting the model context window. Manual compact command plus automatic trigger at a percent of the model's context window."
   ru: "Сворачивает старую историю диалога в сводку, чтобы длинные сессии продолжали помещаться в окно контекста модели. Ручная команда сжатия и автоматический запуск при заданном проценте окна контекста модели."

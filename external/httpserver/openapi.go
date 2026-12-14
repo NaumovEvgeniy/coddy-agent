@@ -404,6 +404,8 @@ func openAPISpec() map[string]interface{} {
 					"summary": "The session dashboard of this server",
 					"description": "One card per root conversation of this server, each in the column it belongs to: **waiting** (a permission or a question prompt holds it), **working** (its own turn runs), **background** (that turn is idle and background work it started is still in flight), **error** (its latest outcome failed and nothing runs there now) or **idle** (finished). A waiting session wins over the working state its open turn would give it, and a running turn stays in **working** even when background work also runs. " +
 						"Columns come in that order, and inside a column rows are newest first by **updatedAt**. Only the idle column is cut, at **dashboard.idle_window_hours** of this server's configuration (default 24): a failure stays until a later successful turn clears it, as in History. " +
+						"Optional **all=true** (or **1**) returns every eligible row from one scan in a single answer, ignoring **limit** and **cursor**, with **nextCursor** null and **hasMore** false; the dashboard screen reads the board this way so its columns cannot shift under it while it reads. " +
+						"Without it rows are paged like **GET /coddy/sessions**: **limit** (capped at 100) and a numeric **cursor** offset, with **nextCursor** (null on the last page) and **hasMore** in the answer. The columns are sorted before paging, so every eligible session beyond the idle window stays reachable page by page rather than silently disappearing; offsets are not a snapshot when sessions change between requests. " +
 						"Like **GET /coddy/sessions**, only root conversations are listed - subagent children never become rows - and a conversation nobody wrote in is left out unless it is pinned or something runs there. " +
 						"A row carries **model** when the session overrode the default, **todoDone** / **todoTotal** when its todo checklist has entries, **workMs** for how long this session's own turns have run (the clocks they left, plus the turn this process is still running), **tasksRunning** / **tasksTotal** for background tasks as the session header counts them (this session's own, system tasks left out, finished ones in the total), **turnStartedAt** / **turnElapsedMs** while this process runs its turn, and **unread** when its activity is newer than the reader's cursor. " +
 						"The dashboard is per server: a client attached to another node reads that node's sessions, and nothing is aggregated across a swarm. Provider limits are not part of this answer; they are served by the providers usage route and read on demand.",
@@ -413,6 +415,18 @@ func openAPISpec() map[string]interface{} {
 							"in":          "query",
 							"schema":      map[string]string{"type": "integer"},
 							"description": "How many rows the answer carries, capped at 100. The columns are sorted before the limit applies, so a smaller page keeps the sessions that need the reader most.",
+						},
+						map[string]interface{}{
+							"name":        "cursor",
+							"in":          "query",
+							"schema":      map[string]string{"type": "integer"},
+							"description": "Numeric offset from a previous answer's **nextCursor**, to read the next page of the sorted columns.",
+						},
+						map[string]interface{}{
+							"name":        "all",
+							"in":          "query",
+							"schema":      map[string]string{"type": "string"},
+							"description": "Return every eligible row in one answer (accepts **true** or **1**), ignoring **limit** and **cursor**; the dashboard board reads the whole snapshot this way. Paginated clients keep using **limit** and **cursor**.",
 						},
 					},
 					"responses": map[string]interface{}{
@@ -427,6 +441,8 @@ func openAPISpec() map[string]interface{} {
 											"generatedAt":     map[string]string{"type": "string"},
 											"activeCount":     map[string]string{"type": "integer"},
 											"idleWindowHours": map[string]string{"type": "integer"},
+											"nextCursor":      map[string]interface{}{"type": "string", "nullable": true},
+											"hasMore":         map[string]string{"type": "boolean"},
 											"sessions": map[string]interface{}{
 												"type": "array",
 												"items": map[string]interface{}{

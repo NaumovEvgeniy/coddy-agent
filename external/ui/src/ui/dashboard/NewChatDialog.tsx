@@ -7,9 +7,10 @@ import type { NewChatComposer } from "./types";
 
 /**
  * The start screen's composer, in a dialog over the board: the very component
- * the home hero renders, with the same props and handlers, reading App's
- * draft, so the two never hold two different texts or offer two different
- * sets of controls. A send hands the turn to App and closes the dialog.
+ * the home hero renders, with the same props and handlers, so the two never
+ * hold two different sets of controls. The text and the attachments it shows
+ * are the board's own draft (App keeps them apart from the composer of any
+ * conversation), and a send hands the turn to App and closes the dialog.
  */
 export function NewChatDialog({
   composer,

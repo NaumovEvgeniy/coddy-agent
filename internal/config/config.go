@@ -173,6 +173,9 @@ func validateSubconfigs(cfg *Config) error {
 	if err := cfg.Sessions.Validate(); err != nil {
 		return fmt.Errorf("sessions: %w", err)
 	}
+	if err := cfg.Dashboard.Validate(); err != nil {
+		return fmt.Errorf("dashboard: %w", err)
+	}
 	if err := cfg.Compaction.Validate(); err != nil {
 		return fmt.Errorf("compaction: %w", err)
 	}

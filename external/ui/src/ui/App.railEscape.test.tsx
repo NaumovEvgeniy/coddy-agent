@@ -339,6 +339,24 @@ test("on desktop Tasks stays open across rail screens and uses local panel state
   expect(window.location.hash).not.toContain("/tasks");
 });
 
+// The dashboard is a page of its own: the Tasks dock belongs to the chat and
+// must not cover the board, while its state waits for the chat to come back.
+test("the dashboard hides the Tasks panel and gives it back on return", async () => {
+  mountInChat();
+  fireEvent.click(await screen.findByTestId("open-tasks"));
+  await screen.findByTestId("bgtasks-panel");
+
+  fireEvent.click(await screen.findByTestId("nav-dashboard"));
+  await findScreen("dashboard-view");
+  expect(screen.queryByTestId("bgtasks-panel")).toBeNull();
+
+  fireEvent.click(screen.getByTestId("dashboard-close"));
+  await waitFor(() =>
+    expect(screen.queryByTestId("dashboard-view")).toBeNull(),
+  );
+  await screen.findByTestId("bgtasks-panel");
+});
+
 // Tasks belongs to the chat on screen, not to the rail: on desktop it stays
 // open while History picks another chat and shows that chat's tasks, and the
 // backdrop that takes History down leaves it where it was.

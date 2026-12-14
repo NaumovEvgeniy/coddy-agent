@@ -359,6 +359,11 @@ export const messagesRu: Record<string, string> = {
   "dashboard.loading": "Загружаю сессии",
   "dashboard.error.title": "Не удалось загрузить дашборд",
   "dashboard.error.note": "Показан последний ответ.",
+  "dashboard.deleteError": "Не удалось удалить чат: {error}",
+  "dashboard.archiveError":
+    "Чат остался на доске: сервер отказался его архивировать.",
+  "dashboard.archiveErrorSome":
+    "Некоторые чаты остались на доске: сервер отказался их архивировать.",
   "dashboard.retry": "Повторить",
   "dashboard.disabled.title": "Дашборд выключен",
   "dashboard.disabled.text":
@@ -3299,6 +3304,7 @@ export const messagesRu: Record<string, string> = {
     "Переход на другую ветку откроется в отдельном worktree",
   "workspace.folderPicker": "Выбор папки",
   "workspace.branchPicker": "Выбор ветки",
+  "workspace.noFolderChosen": "Сначала выберите папку",
   "workspace.recent": "Недавние",
   "workspace.filterRecent": "Фильтровать недавние папки",
   "workspace.filterBranches": "Фильтровать ветки",
