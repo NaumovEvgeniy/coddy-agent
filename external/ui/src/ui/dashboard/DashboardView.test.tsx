@@ -157,9 +157,9 @@ describe("columns", () => {
     expect(screen.getByTestId("dashboard-column-working")).toHaveTextContent(
       "Fixing the parser",
     );
-    expect(
-      screen.getByTestId("dashboard-column-background"),
-    ).toHaveTextContent("Background only");
+    expect(screen.getByTestId("dashboard-column-background")).toHaveTextContent(
+      "Background only",
+    );
     expect(
       [...screen.getByTestId("dashboard-columns").children].map((column) =>
         column.getAttribute("data-testid"),
@@ -217,7 +217,7 @@ describe("columns", () => {
     expect(screen.getByTestId("dashboard-card-changed").textContent).toMatch(
       /ago|yesterday/,
     );
-    expect(document.title).toBe("Dashboard · 2 active sessions");
+    expect(document.title).toBe("1/1/1/1/1");
     expect(screen.getByTestId("dashboard-column-idle")).toHaveTextContent(
       "Last 24 h",
     );
@@ -647,4 +647,157 @@ describe("the card menu", () => {
     expect(onArchive).toHaveBeenCalledWith("sess_wait");
     expect(screen.queryByText("Deploy?")).toBeNull();
   });
+});
+
+describe("selection", () => {
+  const renderBoard = async (
+    props: Partial<React.ComponentProps<typeof DashboardView>> = {},
+  ) => {
+    vi.stubGlobal("fetch", fetchAnswering());
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+        {...props}
+      />,
+    );
+    await screen.findByText("Fixing the parser");
+  };
+  // The board's order, column after column: working, background, waiting,
+  // error, idle.
+  const cards = () => screen.getAllByTestId("dashboard-card");
+  const picked = () =>
+    cards().map((hit) =>
+      hit.closest(".dashboard-card")!.classList.contains("is-selected"),
+    );
+  const selection = () => screen.queryByTestId("dashboard-selection");
+  const pick = (
+    index: number,
+    keys: { ctrlKey?: boolean; shiftKey?: boolean } = { ctrlKey: true },
+  ) => fireEvent.click(cards()[index]!, keys);
+
+  test("ctrl-click picks a card instead of opening it", async () => {
+    const onOpen = vi.fn();
+    await renderBoard({ onOpenSession: onOpen });
+    pick(0);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(picked()).toEqual([true, false, false, false, false]);
+    expect(selection()).toHaveTextContent("1 chat selected");
+    // Again takes it out.
+    pick(0);
+    expect(picked()).toEqual([false, false, false, false, false]);
+    expect(selection()).toBeNull();
+  });
+
+  test("a plain click still opens the chat", async () => {
+    const onOpen = vi.fn();
+    await renderBoard({ onOpenSession: onOpen });
+    pick(0, {});
+    expect(onOpen).toHaveBeenCalledWith("sess_work");
+    expect(selection()).toBeNull();
+  });
+
+  test("shift-click extends the range from the last picked card", async () => {
+    await renderBoard();
+    pick(0);
+    pick(3, { shiftKey: true });
+    expect(picked()).toEqual([true, true, true, true, false]);
+    expect(selection()).toHaveTextContent("4 chats selected");
+  });
+
+  test("shift-click with nothing picked selects that card alone", async () => {
+    await renderBoard();
+    pick(2, { shiftKey: true });
+    expect(picked()).toEqual([false, false, true, false, false]);
+    expect(selection()).toHaveTextContent("1 chat selected");
+  });
+
+  test("archive acts on every selected card after asking once", async () => {
+    const onArchive = vi.fn();
+    await renderBoard({ onArchiveSession: onArchive });
+    pick(0);
+    pick(2);
+    fireEvent.click(screen.getByTestId("dashboard-selection-archive"));
+    const dialog = await screen.findByTestId("app-confirm-dialog");
+    expect(dialog).toHaveTextContent("Archive the selected chats?");
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
+    });
+    expect(onArchive.mock.calls.map(([id]) => id).sort()).toEqual([
+      "sess_wait",
+      "sess_work",
+    ]);
+    expect(screen.queryByText("Fixing the parser")).toBeNull();
+    expect(screen.queryByText("Deploy?")).toBeNull();
+    expect(selection()).toBeNull();
+  });
+
+  test("delete asks with the count, and a cancel keeps the selection", async () => {
+    const onDelete = vi.fn();
+    await renderBoard({ onDeleteSession: onDelete });
+    pick(0);
+    pick(3);
+    fireEvent.click(screen.getByTestId("dashboard-selection-delete"));
+    const dialog = await screen.findByTestId("app-confirm-dialog");
+    expect(dialog).toHaveTextContent("2 chats and their messages");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(selection()).toHaveTextContent("2 chats selected");
+  });
+
+  test("clearing the selection takes the focus off the card and the bar", async () => {
+    await renderBoard();
+    pick(0);
+    screen.getByTestId("dashboard-selection-cancel").focus();
+    fireEvent.click(screen.getByTestId("dashboard-selection-cancel"));
+    expect(document.activeElement).toBe(screen.getByTestId("dashboard-view"));
+  });
+
+  test("cancel clears the selection", async () => {
+    await renderBoard();
+    pick(0);
+    fireEvent.click(screen.getByTestId("dashboard-selection-cancel"));
+    expect(selection()).toBeNull();
+    expect(picked()).toEqual([false, false, false, false, false]);
+  });
+});
+
+test("the todo badge shows only while something in the checklist is open", async () => {
+  vi.stubGlobal(
+    "fetch",
+    fetchAnswering({
+      ...answer,
+      sessions: [
+        {
+          id: "sess_open",
+          status: "working",
+          title: "Half a plan",
+          todoDone: 1,
+          todoTotal: 4,
+        },
+        {
+          id: "sess_done",
+          status: "idle",
+          title: "Finished plan",
+          todoDone: 8,
+          todoTotal: 8,
+        },
+      ],
+    }),
+  );
+  render(
+    <DashboardView
+      onClose={noop}
+      onOpenSession={noop}
+      onOpenSettings={noop}
+      enabled
+      composer={composer}
+    />,
+  );
+  await screen.findByText("Half a plan");
+  expect(screen.getByText("Todos 1/4")).toBeInTheDocument();
+  expect(screen.queryByText("Todos 8/8")).toBeNull();
 });

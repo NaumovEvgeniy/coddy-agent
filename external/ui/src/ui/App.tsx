@@ -2771,70 +2771,86 @@ export function App() {
     setWorkspaceSnapshot({ sid, homePath: sid ? "" : ctx.path, ctx });
   }
 
-  async function switchWorkspace(payload: {
+  /**
+   * A folder or a branch picked for a chat that does not exist yet: the choice
+   * is parked for the first send and its context is previewed. The dashboard's
+   * new-chat dialog calls this even while a conversation is open underneath,
+   * because the chat it starts is a new one - routing the pick through
+   * switchWorkspace would move the open conversation's folder instead.
+   */
+  async function applyNewChatWorkspace(payload: {
     path?: string;
     branch?: string;
     worktree?: boolean;
   }) {
     workspacePickRef.current += 1;
+    // Remember the choice and preview the target context. A folder picked is
+    // this browser's for the next start screen too.
+    const manualWorkspace =
+      payload.path !== undefined || payload.branch !== undefined;
+    if (manualWorkspace) {
+      desktopFolderPickRef.current += 1;
+      desktopWorkspaceWaitRef.current?.finish();
+    }
+    if (payload.path) {
+      const path = payload.path;
+      setPendingGroup((previous) =>
+        previous?.path === path ? previous : null,
+      );
+      homeLookupRef.current = null;
+      writeLastWorkspaceDir(payload.path);
+    }
+    setPendingWorkspace(
+      payload.path
+        ? payload
+        : { ...(pendingWorkspaceRef.current || {}), ...payload },
+      manualWorkspace,
+    );
+    if (payload.path) {
+      const gen = ++workspaceCtxGenRef.current;
+      try {
+        const res = await fetch(
+          "/coddy/workspace/context?path=" + encodeURIComponent(payload.path),
+        );
+        if (res.ok) {
+          const ctx = (await res.json()) as WorkspaceContext;
+          if (gen === workspaceCtxGenRef.current) {
+            if (isAppEnvironment()) reconcileWorkspaceRecents(ctx);
+            setWorkspaceSnapshot({ sid: "", homePath: payload.path, ctx });
+          }
+        }
+      } catch {
+        // ignore
+      }
+    } else if (payload.branch) {
+      workspaceCtxGenRef.current += 1;
+      const nextBranch = payload.branch;
+      setWorkspaceSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              ctx: {
+                ...prev.ctx,
+                branch: nextBranch,
+                is_worktree: Boolean(payload.worktree),
+              },
+            }
+          : prev,
+      );
+    }
+  }
+
+  async function switchWorkspace(payload: {
+    path?: string;
+    branch?: string;
+    worktree?: boolean;
+  }) {
     const sid = sessionId.trim();
     if (!sid) {
-      // No session yet: remember the choice and preview the target context.
-      // A folder picked is this browser's for the next start screen too.
-      const manualWorkspace =
-        payload.path !== undefined || payload.branch !== undefined;
-      if (manualWorkspace) {
-        desktopFolderPickRef.current += 1;
-        desktopWorkspaceWaitRef.current?.finish();
-      }
-      if (payload.path) {
-        const path = payload.path;
-        setPendingGroup((previous) =>
-          previous?.path === path ? previous : null,
-        );
-        homeLookupRef.current = null;
-        writeLastWorkspaceDir(payload.path);
-      }
-      setPendingWorkspace(
-        payload.path
-          ? payload
-          : { ...(pendingWorkspaceRef.current || {}), ...payload },
-        manualWorkspace,
-      );
-      if (payload.path) {
-        const gen = ++workspaceCtxGenRef.current;
-        try {
-          const res = await fetch(
-            "/coddy/workspace/context?path=" + encodeURIComponent(payload.path),
-          );
-          if (res.ok) {
-            const ctx = (await res.json()) as WorkspaceContext;
-            if (gen === workspaceCtxGenRef.current) {
-              if (isAppEnvironment()) reconcileWorkspaceRecents(ctx);
-              setWorkspaceSnapshot({ sid, homePath: payload.path, ctx });
-            }
-          }
-        } catch {
-          // ignore
-        }
-      } else if (payload.branch) {
-        workspaceCtxGenRef.current += 1;
-        const nextBranch = payload.branch;
-        setWorkspaceSnapshot((prev) =>
-          prev
-            ? {
-                ...prev,
-                ctx: {
-                  ...prev.ctx,
-                  branch: nextBranch,
-                  is_worktree: Boolean(payload.worktree),
-                },
-              }
-            : prev,
-        );
-      }
+      await applyNewChatWorkspace(payload);
       return;
     }
+    workspacePickRef.current += 1;
     try {
       const res = await fetch(
         `/coddy/sessions/${encodeURIComponent(sid)}/workspace`,
@@ -6237,6 +6253,11 @@ export function App() {
        */
       restoreOnRefusal?: boolean;
       /**
+       * Start a chat even when a session is open underneath (the dashboard's
+       * new-chat dialog): the send never continues the viewed conversation.
+       */
+      newChat?: boolean;
+      /**
        * Called when the server never took this send, for a sender with a
        * draft of its own (the canvas's prompt bar), which the composer's
        * restore does not reach.
@@ -6255,7 +6276,7 @@ export function App() {
     let completedNormally = false;
     let assistantStreamId = "";
     let postCursor: ComposerStreamCursor | undefined;
-    const isNewChatFirstSend = !sessionId.trim();
+    const isNewChatFirstSend = opts?.newChat === true || !sessionId.trim();
     setStartNotice("");
     let releaseSessionId: ((id: string) => void) | undefined;
     const sessionIdWhenKnown = isNewChatFirstSend
@@ -6289,7 +6310,7 @@ export function App() {
         ]);
     };
     const giveBack = () => {
-      const key = restoreKey || sessionId.trim();
+      const key = restoreKey || (opts?.newChat ? "" : sessionId.trim());
       if (userItemId)
         applyStreamItemsForSession(key, (prev) =>
           prev.filter((it) => it.id !== userItemId),
@@ -6315,7 +6336,7 @@ export function App() {
       postAbortBySidRef.current.get(postSessionKey) === abortCtl;
 
     try {
-      let sid = sessionId;
+      let sid = opts?.newChat === true ? "" : sessionId;
       // The board stays up while this new chat is accepted. If the reader
       // leaves it before the server answers, the chat opens then.
       let openAfterAdmit = false;
@@ -8383,7 +8404,6 @@ export function App() {
     (schedulerOpen && schedulerHttpLinked === true) ||
     settingsRoute ||
     statisticsRoute ||
-    dashboardRoute ||
     swarmRoute ||
     docsRoute !== null;
 
@@ -8567,6 +8587,10 @@ export function App() {
   };
   const closeDashboard = () => {
     setDashboardRoute(false);
+    // A workspace picked in the board's new-chat dialog previewed its context
+    // in the plate of the chat returned to: read that chat's own folder again.
+    const sid = sessionId.trim();
+    if (sid) void refreshWorkspaceContext(sid);
     window.location.hash =
       dashboardReturnHashRef.current ||
       (sessionId.trim() ? `#/s/${encodeURIComponent(sessionId.trim())}` : "#/");
@@ -8599,7 +8623,10 @@ export function App() {
     attachedFiles: composerFiles,
     onAttachedFilesChange: setComposerFiles,
     focusEpoch: heroHomeGeneration,
-    workspacePath: chatWorkspace,
+    // The dialog starts a new chat even when a conversation is open under the
+    // board, so folder-scoped requests (skills, mentions) describe the folder
+    // a pick chose, never the open chat's.
+    workspacePath: pendingWorkspacePath || chatWorkspace,
     contextIdle: true,
     mode,
     modes: profileModes,
@@ -8645,9 +8672,12 @@ export function App() {
     workspaceCtx,
     worktreePref,
     workspaceLocked: false,
-    onWorkspacePickFolder: (path: string) => void switchWorkspace({ path }),
+    // Never switchWorkspace: with a chat open under the board it would move
+    // that chat's folder, and the new chat would start somewhere else.
+    onWorkspacePickFolder: (path: string) =>
+      void applyNewChatWorkspace({ path }),
     onWorkspacePickBranch: (branch: string, worktree: boolean) =>
-      void switchWorkspace({ branch, worktree }),
+      void applyNewChatWorkspace({ branch, worktree }),
     onWorkspaceCreateBranch: createWorkspaceBranch,
     onWorkspaceRefreshBranches: refreshWorkspaceBranches,
     onWorktreeToggle: () =>
@@ -8662,6 +8692,7 @@ export function App() {
       setRewindUndoDismissed("");
       void streamResponses(text, {
         restoreOnRefusal: true,
+        newChat: true,
         onAdmitted: (id) => {
           setDashboardCreated((prev) => ({
             id,

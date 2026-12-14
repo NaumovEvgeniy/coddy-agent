@@ -17,14 +17,15 @@ function rule(selector: string): string {
   return found?.[1] ?? "";
 }
 
-test("the board is the theme's glass sheet, and its close control follows the text colour", () => {
+test("the board is a page of its own, and its close control follows the text colour", () => {
   const view = rule(".dashboard-view");
-  expect(view).toMatch(/background: var\(--coddy-glass-panel-bg\);/);
-  expect(view).toMatch(
-    /backdrop-filter: var\(--coddy-glass-panel-backdrop\);/,
-  );
-  expect(view).toMatch(/border: 1px solid var\(--coddy-glass-panel-border\);/);
+  expect(view).toMatch(/position: absolute;/);
+  expect(view).toMatch(/inset: 0;/);
   expect(view).toMatch(/color: var\(--text\);/);
+  // Not a window floating over the chat: no glass sheet and no chrome.
+  expect(view).not.toMatch(/coddy-glass-panel/);
+  expect(view).not.toMatch(/border-radius/);
+  expect(view).not.toMatch(/box-shadow/);
   const close = rule(
     ".dashboard-view .sessions-close, .dashboard-dialog .sessions-close",
   );

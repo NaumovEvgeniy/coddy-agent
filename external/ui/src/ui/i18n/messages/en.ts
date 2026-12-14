@@ -388,6 +388,20 @@ export const messagesEn: Record<string, string> = {
   "dashboard.providers.none": "No provider reports limits.",
   "dashboard.newChat.title": "New chat",
   "dashboard.newChat.close": "Close the new chat dialog",
+  "dashboard.selection.aria": "Actions for the selected chats",
+  "dashboard.selection.count.one": "{count} chat selected",
+  "dashboard.selection.count.other": "{count} chats selected",
+  "dashboard.selection.archive.title": "Archive the selected chats?",
+  "dashboard.selection.archive.message.one":
+    "{count} chat leaves the board and stays in History.",
+  "dashboard.selection.archive.message.other":
+    "{count} chats leave the board and stay in History.",
+  "dashboard.selection.delete.title": "Delete the selected chats?",
+  "dashboard.selection.delete.message.one":
+    "{count} chat and its messages are removed from this machine. This cannot be undone.",
+  "dashboard.selection.delete.message.other":
+    "{count} chats and their messages are removed from this machine. This cannot be undone.",
+  "dashboard.selection.cancel": "Cancel",
   "dashboard.settings.label": "Dashboard",
   "dashboard.settings.description": "Session board and idle window",
   "appearance.themeLabel": "Theme",

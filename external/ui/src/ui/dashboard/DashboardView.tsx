@@ -9,6 +9,8 @@ import {
 import { useConfirm } from "../components/useConfirm";
 import { useT } from "../i18n/I18nProvider";
 import { CoddyWorkIndicator } from "../messages/CoddyWorkIndicator";
+import { useRailEscapeStep } from "../nav/railEscape";
+import { ATTENTION_EVENT } from "../pwa/notifications";
 import { fetchDashboard } from "./api";
 import { NewChatDialog } from "./NewChatDialog";
 import { ProviderStrip } from "./ProviderStrip";
@@ -100,6 +102,14 @@ export default function DashboardView({
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [newChatOpen, setNewChatOpen] = useState(false);
+  /** The cards picked for a batch action, by session id. */
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  /** The card a shift-click extends the range from. */
+  const selectAnchor = useRef<string | null>(null);
+  /** The board itself, where focus lands when a selection goes away. */
+  const boardRef = useRef<HTMLDivElement | null>(null);
   const request = useRef<AbortController | null>(null);
 
   const patchSessions = useCallback(
@@ -154,6 +164,7 @@ export default function DashboardView({
   );
 
   const stopRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(
     () => () => {
       if (stopRetry.current !== null) clearTimeout(stopRetry.current);
@@ -220,6 +231,23 @@ export default function DashboardView({
     };
   }, [enabled, read]);
 
+  // A notification means a session changed state while this tab was out of
+  // sight, and coming back changes what the poll does: read at once instead of
+  // waiting for the next ten-second tick.
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onVisible = () => {
+      if (!document.hidden) void read();
+    };
+    const onAttention = () => void read();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(ATTENTION_EVENT, onAttention);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(ATTENTION_EVENT, onAttention);
+    };
+  }, [enabled, read]);
+
   const stopSession = useCallback(
     (id: string) => {
       void (async () => {
@@ -253,21 +281,165 @@ export default function DashboardView({
     return groups;
   }, [answer]);
 
+  // --- The board's selection: a ctrl/cmd click toggles a card, a shift click
+  // extends a range from the anchor, and the checkbox adds one card without a
+  // modifier. Ranges follow the order the board draws, column after column.
+  const boardOrder = useMemo(
+    () => COLUMNS.flatMap((status) => byStatus[status].map((row) => row.id)),
+    [byStatus],
+  );
+  const boardOrderRef = useRef(boardOrder);
+  useLayoutEffect(() => {
+    boardOrderRef.current = boardOrder;
+  }, [boardOrder]);
+
+  const clearSelection = useCallback(() => {
+    selectAnchor.current = null;
+    setSelectedIds((prev) => (prev.size ? new Set<string>() : prev));
+    // The focused control is one of the cards or a button of the bar, and
+    // both stop being what the reader is acting on (the bar goes away with
+    // the selection): keep the focus on the board rather than on a card that
+    // no longer reads as picked, or on nothing at all.
+    const active = document.activeElement as HTMLElement | null;
+    if (
+      active &&
+      (active.closest(".dashboard-selection") ||
+        active.closest(".dashboard-card.is-selected"))
+    ) {
+      boardRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const toggleSelected = useCallback((id: string) => {
+    selectAnchor.current = id;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const extendSelection = useCallback((id: string) => {
+    const order = boardOrderRef.current;
+    const to = order.indexOf(id);
+    if (to < 0) return;
+    const anchor = selectAnchor.current;
+    const from = anchor ? order.indexOf(anchor) : -1;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (from < 0) {
+        selectAnchor.current = id;
+        next.add(id);
+        return next;
+      }
+      const [lo, hi] = from <= to ? [from, to] : [to, from];
+      for (let i = lo; i <= hi; i++) {
+        const rowId = order[i];
+        if (rowId) next.add(rowId);
+      }
+      return next;
+    });
+  }, []);
+
+  // A card that left the board (archived, deleted, or read away) leaves the
+  // selection too, so the bar never counts a chat that is no longer there.
+  useEffect(() => {
+    const present = new Set(boardOrder);
+    if (selectAnchor.current && !present.has(selectAnchor.current)) {
+      selectAnchor.current = null;
+    }
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let dropped = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (present.has(id)) next.add(id);
+        else dropped = true;
+      }
+      return dropped ? next : prev;
+    });
+  }, [boardOrder]);
+
+  const selectedRows = useMemo(
+    () => boardOrder.filter((id) => selectedIds.has(id)),
+    [boardOrder, selectedIds],
+  );
+
+  const archiveSelected = useCallback(async () => {
+    if (selectedRows.length === 0) return;
+    const ok = await confirm({
+      title: t("dashboard.selection.archive.title"),
+      message: tp("dashboard.selection.archive.message", selectedRows.length),
+      confirmLabel: t("sessions.archive"),
+      initialFocus: "confirm",
+    });
+    if (!ok) return;
+    const ids = new Set(selectedRows);
+    for (const id of selectedRows) await onArchiveSession?.(id);
+    patchSessions((rows) => rows.filter((row) => !ids.has(row.id)));
+    clearSelection();
+  }, [
+    clearSelection,
+    confirm,
+    onArchiveSession,
+    patchSessions,
+    selectedRows,
+    t,
+    tp,
+  ]);
+
+  const deleteSelected = useCallback(async () => {
+    if (selectedRows.length === 0) return;
+    const ok = await confirm({
+      title: t("dashboard.selection.delete.title"),
+      message: tp("dashboard.selection.delete.message", selectedRows.length),
+      confirmLabel: t("sessions.delete"),
+      variant: "danger",
+      initialFocus: "confirm",
+    });
+    if (!ok) return;
+    const ids = new Set(selectedRows);
+    for (const id of selectedRows) await onDeleteSession?.(id);
+    patchSessions((rows) => rows.filter((row) => !ids.has(row.id)));
+    clearSelection();
+  }, [
+    clearSelection,
+    confirm,
+    onDeleteSession,
+    patchSessions,
+    selectedRows,
+    t,
+    tp,
+  ]);
+
+  // Escape takes the selection first: the board stays, the next Escape closes
+  // it. A dialog over it claims the key before this step is reached.
+  useRailEscapeStep("dashboard", selectedIds.size > 0 ? clearSelection : null);
+
   const activeCount = answer?.activeCount ?? 0;
+  /** Card counts of the columns, in the order the board shows them. */
+  const columnCounts = COLUMNS.map((status) => byStatus[status].length);
+  const columnCountsLabel = columnCounts.join("/");
 
   // The tab keeps the chat it was opened from unless this screen names it.
-  // The count is the same phrase as the badge, so a background tab says
-  // whether anything is still running. Loading and a switched-off board
-  // have no count yet.
+  // The counts say what is on the board at a glance, and follow every card
+  // that moves between columns as the board is read again.
   useLayoutEffect(() => {
     document.title =
-      enabled && answer
-        ? `${t("dashboard.title")} · ${tp("dashboard.active", activeCount)}`
-        : t("dashboard.title");
-  }, [enabled, answer, activeCount, t, tp]);
+      enabled && answer ? columnCountsLabel : t("dashboard.title");
+  }, [enabled, answer, columnCountsLabel, t]);
 
   return (
-    <div className="dashboard-view" data-testid="dashboard-view">
+    <div
+      className="dashboard-view"
+      ref={boardRef}
+      tabIndex={-1}
+      data-testid="dashboard-view"
+    >
       <header className="sessions-head dashboard-head">
         <div className="dashboard-head-titles">
           <h2 className="dashboard-title">{t("dashboard.title")}</h2>
@@ -389,6 +561,10 @@ export default function DashboardView({
                           onRename={renameSession}
                           onDelete={(id) => void deleteSession(id)}
                           onArchive={(id) => void archiveSession(id)}
+                          selected={selectedIds.has(session.id)}
+                          selecting={selectedIds.size > 0}
+                          onSelectToggle={toggleSelected}
+                          onSelectRange={extendSelection}
                           {...(onStopSession ? { onStop: stopSession } : {})}
                         />
                       ))}
@@ -405,6 +581,45 @@ export default function DashboardView({
           ) : null}
         </div>
       )}
+
+      {selectedIds.size > 0 ? (
+        <div
+          className="dashboard-selection"
+          role="toolbar"
+          aria-label={t("dashboard.selection.aria")}
+          data-testid="dashboard-selection"
+        >
+          <span className="dashboard-selection-count" role="status">
+            {tp("dashboard.selection.count", selectedIds.size)}
+          </span>
+          <div className="dashboard-selection-actions">
+            <button
+              type="button"
+              className="dashboard-selection-btn"
+              data-testid="dashboard-selection-archive"
+              onClick={() => void archiveSelected()}
+            >
+              {t("sessions.archive")}
+            </button>
+            <button
+              type="button"
+              className="dashboard-selection-btn is-danger"
+              data-testid="dashboard-selection-delete"
+              onClick={() => void deleteSelected()}
+            >
+              {t("sessions.delete")}
+            </button>
+            <button
+              type="button"
+              className="dashboard-selection-btn"
+              data-testid="dashboard-selection-cancel"
+              onClick={clearSelection}
+            >
+              {t("dashboard.selection.cancel")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {newChatOpen ? (
         <NewChatDialog

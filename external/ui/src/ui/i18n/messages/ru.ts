@@ -395,6 +395,30 @@ export const messagesRu: Record<string, string> = {
   "dashboard.providers.none": "Ни один провайдер не сообщает лимиты.",
   "dashboard.newChat.title": "Новый чат",
   "dashboard.newChat.close": "Закрыть окно нового чата",
+  "dashboard.selection.aria": "Действия с выбранными чатами",
+  "dashboard.selection.count.one": "{count} чат выбран",
+  "dashboard.selection.count.few": "{count} чата выбрано",
+  "dashboard.selection.count.many": "{count} чатов выбрано",
+  "dashboard.selection.count.other": "{count} чата выбрано",
+  "dashboard.selection.archive.title": "Заархивировать выбранные чаты?",
+  "dashboard.selection.archive.message.one":
+    "{count} чат уйдёт с дашборда и останется в истории.",
+  "dashboard.selection.archive.message.few":
+    "{count} чата уйдут с дашборда и останутся в истории.",
+  "dashboard.selection.archive.message.many":
+    "{count} чатов уйдут с дашборда и останутся в истории.",
+  "dashboard.selection.archive.message.other":
+    "{count} чатов уйдут с дашборда и останутся в истории.",
+  "dashboard.selection.delete.title": "Удалить выбранные чаты?",
+  "dashboard.selection.delete.message.one":
+    "{count} чат будет удалён с этой машины вместе с сообщениями. Отменить это нельзя.",
+  "dashboard.selection.delete.message.few":
+    "{count} чата будут удалены с этой машины вместе с сообщениями. Отменить это нельзя.",
+  "dashboard.selection.delete.message.many":
+    "{count} чатов будут удалены с этой машины вместе с сообщениями. Отменить это нельзя.",
+  "dashboard.selection.delete.message.other":
+    "{count} чатов будут удалены с этой машины вместе с сообщениями. Отменить это нельзя.",
+  "dashboard.selection.cancel": "Отмена",
   "dashboard.settings.label": "Дашборд",
   "dashboard.settings.description": "Доска сессий и окно простоя",
   "appearance.themeLabel": "Тема",

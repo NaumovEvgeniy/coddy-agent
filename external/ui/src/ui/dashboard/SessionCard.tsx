@@ -162,6 +162,10 @@ export function SessionCard({
   onDelete,
   onArchive,
   onStop,
+  selected = false,
+  selecting = false,
+  onSelectToggle,
+  onSelectRange,
 }: {
   session: DashboardSession;
   now: number;
@@ -171,6 +175,12 @@ export function SessionCard({
   onArchive: (id: string) => void;
   /** Ends the session's own turn. Offered only while that turn is running. */
   onStop?: (id: string) => void;
+  /** Whether this card is part of the board's selection. */
+  selected?: boolean;
+  /** Whether any card is selected: a shift-click extends a range only then. */
+  selecting?: boolean;
+  onSelectToggle?: (id: string) => void;
+  onSelectRange?: (id: string) => void;
 }) {
   const { t, locale } = useT();
   const status = knownStatus(session.status);
@@ -193,6 +203,7 @@ export function SessionCard({
   const tasksTotal = session.tasksTotal ?? 0;
   const tasksRunning = session.tasksRunning ?? 0;
   const todos = session.todoTotal ?? 0;
+  const todoDone = session.todoDone ?? 0;
   const badges: {
     key: string;
     label: string;
@@ -223,11 +234,13 @@ export function SessionCard({
       dot: tasksRunning > 0 ? "running" : "muted",
     });
   }
-  if (todos > 0) {
+  // Only while something in the checklist is still open: a plan whose every
+  // item is done is not an active one, and the card has nothing to report.
+  if (todos > todoDone) {
     badges.push({
       key: "todos",
       label: t("dashboard.card.todos", {
-        done: session.todoDone ?? 0,
+        done: todoDone,
         total: todos,
       }),
       icon: <ListIcon />,
@@ -316,7 +329,9 @@ export function SessionCard({
   return (
     <article
       ref={cardRef}
-      className={`dashboard-card${session.unread ? " is-unread" : ""}`}
+      className={`dashboard-card${session.unread ? " is-unread" : ""}${
+        selected ? " is-selected" : ""
+      }`}
       onContextMenu={(ev) => {
         ev.preventDefault();
         setMenuAt({ x: ev.clientX, y: ev.clientY });
@@ -325,7 +340,19 @@ export function SessionCard({
       <button
         type="button"
         className="dashboard-card-hit"
-        onClick={() => onOpen(session.id)}
+        onClick={(ev) => {
+          if ((ev.ctrlKey || ev.metaKey) && onSelectToggle) {
+            ev.preventDefault();
+            onSelectToggle(session.id);
+            return;
+          }
+          if (ev.shiftKey && onSelectRange && (selecting || onSelectToggle)) {
+            ev.preventDefault();
+            onSelectRange(session.id);
+            return;
+          }
+          onOpen(session.id);
+        }}
         aria-label={
           session.unread
             ? t("dashboard.card.openUnread", { title: name })

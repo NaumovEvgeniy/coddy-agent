@@ -450,6 +450,9 @@ test("every screen of the rail closes on Escape and gives the address back to th
 // outlived a click beside it.
 test("every screen of the rail dims the chat and closes on a click beside it", async () => {
   for (const id of RAIL_SCREENS) {
+    // The dashboard is a page of its own, not a window over the chat: nothing
+    // is dimmed beside it and a click outside it means nothing.
+    if (id === "dashboard") continue;
     const page = RAIL_SCREEN_PAGES[id];
     mountInChat();
     await screen.findByTestId("nav-settings");
@@ -528,7 +531,8 @@ test("the dashboard owns its route: the chat is not rendered under it", async ()
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   await screen.findByTestId("dashboard-view");
   expect(screen.queryByTestId("chat-screen-stub")).toBeNull();
-  await waitFor(() => expect(document.title).toMatch(/^Dashboard/));
+  // The board names the tab itself while it is open, whatever it says.
+  await waitFor(() => expect(document.title).not.toBe(chatTitle));
   pressEscape();
   await backInChat("dashboard-view");
   expect(screen.getByTestId("chat-screen-stub")).toBeTruthy();

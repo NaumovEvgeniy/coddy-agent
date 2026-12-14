@@ -78,6 +78,8 @@ export function NewChatDialog({
         </div>
         <HeroComposer
           {...composer}
+          pickerLayerClassName="slash-picker--over-dashboard"
+          pickerOpensDown
           onSend={(text, files) => {
             composer.onSend(text, files);
             onClose();

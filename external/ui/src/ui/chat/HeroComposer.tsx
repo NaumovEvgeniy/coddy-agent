@@ -74,6 +74,10 @@ export type HeroComposerProps = {
   onSetQueuedMode?: (id: string, mode: QueueMode) => void;
   onCancelQueued?: (id: string) => void;
   knownSkillNames?: Set<string>;
+  /** Extra class on the portaled pickers, to raise them in the host's layer. */
+  pickerLayerClassName?: string;
+  /** Open the pickers below the field, for a host that puts it at the top. */
+  pickerOpensDown?: boolean;
   workspaceCtx?: WorkspaceContext | null;
   worktreePref?: boolean;
   workspaceLocked?: boolean;
@@ -199,6 +203,12 @@ export function HeroComposer(props: HeroComposerProps) {
         : {})}
       {...(props.knownSkillNames
         ? { knownSkillNames: props.knownSkillNames }
+        : {})}
+      {...(props.pickerLayerClassName
+        ? { pickerLayerClassName: props.pickerLayerClassName }
+        : {})}
+      {...(props.pickerOpensDown
+        ? { pickerOpensDown: props.pickerOpensDown }
         : {})}
       {...(props.onWorkspacePickFolder
         ? {
