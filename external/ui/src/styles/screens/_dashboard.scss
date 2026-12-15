@@ -71,6 +71,40 @@
   letter-spacing: 0.04em;
 }
 
+.dashboard-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The question mark beside the title: a guide, quiet until it is asked. */
+.dashboard-help-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid mix-text(14%);
+  border-radius: 999px;
+  background: var(--coddy-surface-muted);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dashboard-help-btn:hover {
+  color: var(--text);
+  background: var(--coddy-surface-raised);
+  border-color: mix-text(24%);
+}
+
+.dashboard-help-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .dashboard-subtitle {
   margin: 0;
   font-size: 11px;
@@ -709,6 +743,95 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: mix-text(72%);
+}
+
+/* ---------------------------------------------------------------------------
+   The guide of the board: what the columns hold, what a card's menu does and
+   how a batch of cards is picked.
+   --------------------------------------------------------------------------- */
+
+.dashboard-dialog.dashboard-help {
+  width: min(620px, 100%);
+  max-height: calc(84vh - 16px);
+}
+
+.dashboard-help-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.dashboard-help-intro,
+.dashboard-help-lead {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.dashboard-help-section h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: mix-text(62%);
+}
+
+.dashboard-help-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  align-items: baseline;
+}
+
+.dashboard-help-list dt {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.dashboard-help-list dd {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.dashboard-help-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.dashboard-help-tips li::marker {
+  color: var(--accent);
+}
+
+@media (max-width: 599px) {
+  .dashboard-help-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .dashboard-help-list dt {
+    white-space: normal;
+  }
+
+  .dashboard-help-list dd {
+    margin-bottom: 8px;
+  }
 }
 
 /* ---------------------------------------------------------------------------

@@ -12,6 +12,7 @@ import { CoddyWorkIndicator } from "../messages/CoddyWorkIndicator";
 import { useRailEscapeStep } from "../nav/railEscape";
 import { ATTENTION_EVENT } from "../pwa/notifications";
 import { fetchDashboard } from "./api";
+import { DashboardHelpDialog } from "./DashboardHelpDialog";
 import { NewChatDialog } from "./NewChatDialog";
 import { ProviderStrip } from "./ProviderStrip";
 import { knownStatus, SessionCard } from "./SessionCard";
@@ -72,6 +73,27 @@ function IconPlus() {
   );
 }
 
+/** The question mark beside the title: the board's guide, not an action. */
+function IconHelp() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.7 9.3a2.4 2.4 0 1 1 3.3 2.2c-.7.3-1 .9-1 1.6v.3" />
+      <path d="M12 16.9h.01" />
+    </svg>
+  );
+}
+
 /**
  * The session board: five columns of sessions, the provider strip over them
  * and the new-chat dialog. It reads `GET /coddy/dashboard` every ten seconds
@@ -121,6 +143,7 @@ export default function DashboardView({
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   /** The cards picked for a batch action, by session id. */
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -634,7 +657,19 @@ export default function DashboardView({
     >
       <header className="sessions-head dashboard-head">
         <div className="dashboard-head-titles">
-          <h2 className="dashboard-title">{t("dashboard.title")}</h2>
+          <div className="dashboard-title-row">
+            <h2 className="dashboard-title">{t("dashboard.title")}</h2>
+            <button
+              type="button"
+              className="dashboard-help-btn"
+              aria-label={t("dashboard.help.open")}
+              aria-haspopup="dialog"
+              onClick={() => setHelpOpen(true)}
+              data-testid="dashboard-help"
+            >
+              <IconHelp />
+            </button>
+          </div>
           <p className="dashboard-subtitle">{t("dashboard.subtitle")}</p>
         </div>
         <div className="dashboard-actions">
@@ -840,6 +875,13 @@ export default function DashboardView({
         <NewChatDialog
           composer={composer}
           onClose={() => setNewChatOpen(false)}
+        />
+      ) : null}
+
+      {helpOpen ? (
+        <DashboardHelpDialog
+          columns={COLUMNS}
+          onClose={() => setHelpOpen(false)}
         />
       ) : null}
     </div>

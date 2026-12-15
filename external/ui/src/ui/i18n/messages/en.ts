@@ -381,6 +381,42 @@ export const messagesEn: Record<string, string> = {
   "dashboard.card.work": "Time worked: {time}",
   "dashboard.card.changed": "Last change: {time}",
   "dashboard.card.noTitle": "Untitled session",
+  "dashboard.help.open": "How the dashboard works",
+  "dashboard.help.title": "How the dashboard works",
+  "dashboard.help.close": "Close the help",
+  "dashboard.help.intro":
+    "Every chat of this server is a card on the board, in the column of what it is doing now. While the tab is visible the board reads the server again every 10 seconds.",
+  "dashboard.help.columns.title": "Columns",
+  "dashboard.help.column.working": "The chat's own turn is running right now.",
+  "dashboard.help.column.background":
+    "The turn is not running, but background work it started - commands, agents - is still going.",
+  "dashboard.help.column.waiting":
+    "Something holds the chat until you answer: a permission request or a question.",
+  "dashboard.help.column.error":
+    "The last turn failed and nothing runs in the chat now.",
+  "dashboard.help.column.idle":
+    "Finished chats of the idle window, 24 hours by default. An unread one keeps an accent bar on its left.",
+  "dashboard.help.menu.title": "Card menu",
+  "dashboard.help.menu.intro":
+    "A left click opens the chat. A right click opens the card's menu:",
+  "dashboard.help.menu.stop":
+    "ends the running turn the way Stop in the composer does. It is there only while the chat's own turn runs.",
+  "dashboard.help.menu.rename":
+    "edits the title in place. Enter saves it, Escape or leaving the field discards it.",
+  "dashboard.help.menu.archive":
+    "asks first, then puts the chat away to History.",
+  "dashboard.help.menu.delete":
+    "asks first, then deletes the chat and its messages for good.",
+  "dashboard.help.selection.title": "Several chats at once",
+  "dashboard.help.selection.intro":
+    "Pick cards to act on a batch instead of one chat:",
+  "dashboard.help.selection.toggle":
+    "Ctrl+click (Cmd on a Mac) picks a card or unpicks it.",
+  "dashboard.help.selection.range":
+    "Shift+click picks everything from the last picked card to this one, in the order the board draws them, column after column.",
+  "dashboard.help.selection.escape": "Escape clears the selection.",
+  "dashboard.help.selection.bar":
+    "While something is picked, the bar at the bottom counts it and offers Archive, Delete and Cancel.",
   "dashboard.providers.title": "Provider limits",
   "dashboard.providers.refresh": "Refresh provider limits",
   "dashboard.providers.empty":

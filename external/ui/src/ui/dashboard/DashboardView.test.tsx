@@ -944,3 +944,78 @@ test("the todo badge shows only while something in the checklist is open", async
   expect(screen.getByText("Todos 1/4")).toBeInTheDocument();
   expect(screen.queryByText("Todos 8/8")).toBeNull();
 });
+
+describe("the guide", () => {
+  const renderBoard = async () => {
+    vi.stubGlobal("fetch", fetchAnswering());
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+      />,
+    );
+    await screen.findByText("Fixing the parser");
+  };
+
+  test("the question mark opens the guide on the columns, the menu and the selection", async () => {
+    await renderBoard();
+    const help = screen.getByTestId("dashboard-help");
+    help.focus();
+    fireEvent.click(help);
+    const dialog = await screen.findByTestId("dashboard-help-dialog");
+    expect(dialog).toHaveAccessibleName("How the dashboard works");
+    expect(within(dialog).getByText("Columns")).toBeInTheDocument();
+    // Every column the board draws is described, in the board's order.
+    const columns = [...dialog.querySelectorAll(".dashboard-help-section")][0]!;
+    expect(
+      [...columns.querySelectorAll(".dashboard-status")].map(
+        (chip) => chip.textContent,
+      ),
+    ).toEqual([
+      "Working",
+      "Background",
+      "Waiting for you",
+      "Failed",
+      "Finished",
+    ]);
+    expect(within(dialog).getByText("Card menu")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Several chats at once"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/Ctrl\+click.*picks a card/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/Shift\+click.*from the last picked card/i),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByTestId("dashboard-help-dialog")).toBeNull(),
+    );
+    // The question mark gets the focus back, as it had it before.
+    expect(help).toHaveFocus();
+  });
+
+  test("Escape closes the guide before the board's selection step hears it", async () => {
+    await renderBoard();
+    fireEvent.click(screen.getAllByTestId("dashboard-card")[0]!, {
+      ctrlKey: true,
+    });
+    expect(screen.getByTestId("dashboard-selection")).toHaveTextContent(
+      "1 chat selected",
+    );
+    fireEvent.click(screen.getByTestId("dashboard-help"));
+    await screen.findByTestId("dashboard-help-dialog");
+    // false = the key was claimed, so the rail's Escape step skips it.
+    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false);
+    await waitFor(() =>
+      expect(screen.queryByTestId("dashboard-help-dialog")).toBeNull(),
+    );
+    expect(screen.getByTestId("dashboard-selection")).toHaveTextContent(
+      "1 chat selected",
+    );
+  });
+});
