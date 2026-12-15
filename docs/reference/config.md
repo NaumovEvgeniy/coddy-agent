@@ -295,7 +295,7 @@ Summarizes older conversation history so long sessions keep fitting the model co
 | `compaction.fallback_models` | list of strings |  | Summarizer models tried in order when the one before them fails (models[].model ids). The session's own model is the last resort whether or not it is listed, so a compaction is not blocked by one unreachable summarizer. |
 | `compaction.result_eviction` | object |  | Replaces tool results evicted by age or after changes with short placeholders in the LLM request; the saved transcript stays intact. Read and grep results can be pinned with keep_result or keep:true; recent results also stay. Listings from glob, print_tree, websearch and webfetch keep the latest three steps that contain a listing, plus up to three while the next batch fills. A step is one assistant message and all its tool results. Detected filesystem changes can mark earlier reads, greps and file listings stale. |
 | `compaction.result_eviction.enable` | boolean or null | true | Master switch for tool result eviction (read, grep and the listing tools). Defaults to true. |
-| `compaction.result_eviction.keep_recent` | integer or null | 2 | The fewest most recent evictable read and grep results (read pages, grep dumps) that stay intact as a working window. 0 keeps none. Listing results do not count toward it. The default of 2 keeps a read and a grep live at the same time; with 1, a model comparing two results keeps re-fetching whichever the other evicted. Above zero, results leave the window four at a time, so up to three more than this stay while the next batch fills: a collapsed result rewrites the replayed history and takes from the provider its cached copy of everything after it. |
+| `compaction.result_eviction.keep_recent` | integer or null | 2 | Minimum number of recent read and grep results to keep. Listings do not count. The default of 2 lets the model compare two results without fetching them again. Set 0 to keep none. Otherwise Coddy evicts results in batches of four, so up to three more can stay until the batch fills. If both keep_recent and start_percent are omitted, Coddy can defer the first batch before automatic compaction to preserve the cached prefix. Up to nine eligible results can then stay temporarily. |
 | `compaction.result_eviction.min_result_bytes` | integer or null | 2000 | Results at or below this size are never evicted (too small to be worth a placeholder). 0 makes every result a candidate. |
 | `compaction.result_eviction.start_percent` | integer or null | 50 | Delay age-based eviction of read and grep until context reaches this percentage of the max_context_tokens captured on the sending transport. With no configured limit or a transport that can fall back to another model, age-based eviction does not wait. A matching built-in filesystem change can make eligible results stale below the threshold if both the result and the change have recorded paths. For listings, the threshold applies to both age and staleness and uses the ordinary context window, with a fallback of 128000. 0 removes the threshold. |
 
@@ -501,6 +501,17 @@ Persistent scalar values for UI extensions, keyed by extension id and field id. 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `extension_values` | map of objects |  | Persistent scalar values for UI extensions, keyed by extension id and field id. Registered fields appear in existing Settings sections. Values are ordinary configuration, not write-only secrets; at most 128 fields per extension and 256 KiB in total. |
+
+### `extensions`
+
+Operator-approved extension ZIP packages installed on startup. Coddy computes the approved digest from each configured ZIP path and compares it with an existing installation; an existing different digest is never replaced automatically.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `extensions.packages` | list of objects |  | Extension ZIP paths, relative to the configuration file or absolute. Each package is enabled by default; set enabled to false to install without enabling. |
+| `extensions.packages[].path` | string |  | Extension ZIP path. |
+| `extensions.packages[].enabled` | boolean or null |  | Whether the package is enabled after installation; omitted means true. |
+| `extensions.channels` | map of objects |  | Host-side access policies for extension messenger channels, keyed by extension/channel id. Each policy supports admins, default_access, require_workspace and per-chat access, users, workspace and presentation overrides; presentation independently controls steps, narrative, cards and reasoning. |
 
 ### `metrics`
 

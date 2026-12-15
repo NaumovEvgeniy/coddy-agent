@@ -202,6 +202,7 @@ export function deriveSettingsSections(
     label: labelFor("extensions"),
     description: translate(SECTION_DESC_KEYS.extensions),
     kind: "extensions",
+    schemaKey: "extensions",
   };
   const statistics: SectionDescriptor = {
     id: "statistics",
@@ -240,7 +241,7 @@ export function deriveSettingsSections(
       return;
     }
     seen.add(key);
-    if (key === SESSIONS_CONFIG_KEY) {
+    if (key === SESSIONS_CONFIG_KEY || key === "extensions") {
       return;
     }
     if (SYSTEM_KEYS.includes(key)) {

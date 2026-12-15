@@ -17,6 +17,21 @@ browser.serve_remote:
 browser.remotes:
   en: "Coddy servers whose browsers the chats of this process may use, besides its own: a name of httpserver.remotes, or a server address such as a node mount of a swarm relay (https://relay:8443/swarm/nodes/home), whose token is found like --remote's. That server needs browser.serve_remote."
   ru: "Серверы Coddy, браузерами которых могут пользоваться чаты этого процесса, кроме своих: имя из httpserver.remotes или адрес сервера, например точка монтирования узла в релее роя (https://relay:8443/swarm/nodes/home). Токен для адреса ищется так же, как для --remote. На том сервере нужен browser.serve_remote."
+extensions:
+  en: "Operator-approved extension ZIP packages installed on startup. Coddy computes the approved digest from each configured ZIP path and compares it with an existing installation; an existing different digest is never replaced automatically."
+  ru: "Coddy при запуске устанавливает одобренные оператором ZIP-пакеты расширений. Для каждого ZIP-файла из конфигурации Coddy вычисляет хеш и сверяет его с хешем установленного пакета. Если хеши различаются, Coddy не заменяет установленный пакет автоматически."
+extensions.packages:
+  en: "Extension ZIP paths, relative to the configuration file or absolute. Each package is enabled by default; set enabled to false to install without enabling."
+  ru: "Пути к ZIP-файлам расширений, абсолютные или относительно каталога файла конфигурации. По умолчанию Coddy включает каждый пакет. Чтобы установить пакет без включения, задайте enabled: false."
+extensions.packages[].path:
+  en: "Extension ZIP path."
+  ru: "Путь к ZIP-файлу расширения."
+extensions.packages[].enabled:
+  en: "Whether the package is enabled after installation; omitted means true."
+  ru: "Включать ли пакет после установки. Если ключ не указан, действует true."
+extensions.channels:
+  en: "Host-side access policies for extension messenger channels, keyed by extension/channel id. Each policy supports admins, default_access, require_workspace and per-chat access, users, workspace and presentation overrides; presentation independently controls steps, narrative, cards and reasoning."
+  ru: "Политики доступа к каналам мессенджеров на стороне хоста. Ключ политики состоит из идентификаторов расширения и канала через косую черту. В каждой политике можно задать admins, default_access и require_workspace, а для отдельных чатов переопределить access, users, workspace и presentation. В presentation параметры steps, narrative, cards и reasoning настраиваются независимо друг от друга."
 providers:
   en: "API credentials and transport selection for upstream LLM vendors. When api_key is empty, the runtime reads the NAME_API_KEY environment variable (NAME is the provider name in uppercase with hyphens mapped to underscores); a row of type \"codex\" signs in with ChatGPT and reads no key, a Kimi subscription reads no API key, and a row of type \"grok\" uses an explicit key or the Grok CLI login."
   ru: "Учётные данные API и выбор транспорта для внешних LLM-провайдеров. Если api_key пуст, Coddy читает переменную окружения NAME_API_KEY (NAME - имя провайдера в верхнем регистре, дефисы заменены подчёркиваниями); строка типа \"codex\" входит через ChatGPT и ключ не читает, подписка Kimi не читает API-ключ, а строка типа \"grok\" использует явный ключ или вход Grok CLI."
@@ -537,8 +552,8 @@ compaction.result_eviction.enable:
   en: "Master switch for tool result eviction (read, grep and the listing tools). Defaults to true."
   ru: "Главный переключатель вытеснения результатов инструментов (read, grep и инструментов просмотра). По умолчанию true."
 compaction.result_eviction.keep_recent:
-  en: "The fewest most recent evictable read and grep results (read pages, grep dumps) that stay intact as a working window. 0 keeps none. Listing results do not count toward it. The default of 2 keeps a read and a grep live at the same time; with 1, a model comparing two results keeps re-fetching whichever the other evicted. Above zero, results leave the window four at a time, so up to three more than this stay while the next batch fills: a collapsed result rewrites the replayed history and takes from the provider its cached copy of everything after it."
-  ru: "Наименьшее число последних вытесняемых результатов read и grep (страниц read, выдач grep), которые остаются нетронутыми как рабочее окно. 0 не оставляет ни одного. Результаты просмотров в него не входят. Значение по умолчанию 2 держит живыми одновременно read и grep; при 1 модель, которая сравнивает два результата, раз за разом запрашивает заново тот, который вытеснил другой. Если значение больше нуля, результаты покидают окно по четыре, поэтому пока набирается следующая порция, в нём остаётся до трёх лишних: свёрнутый результат переписывает воспроизводимую историю и лишает провайдера закешированной копии всего, что идёт за ним."
+  en: "Minimum number of recent read and grep results to keep. Listings do not count. The default of 2 lets the model compare two results without fetching them again. Set 0 to keep none. Otherwise Coddy evicts results in batches of four, so up to three more can stay until the batch fills. If both keep_recent and start_percent are omitted, Coddy can defer the first batch before automatic compaction to preserve the cached prefix. Up to nine eligible results can then stay temporarily."
+  ru: "Сколько последних результатов read и grep сохранять как минимум. Результаты просмотра не учитываются. По умолчанию остаются два результата, чтобы модель могла сравнить их без повторного запроса. При значении 0 не остаётся ни одного. В остальных случаях Coddy вытесняет результаты по четыре. Пока порция не набралась, в окне может оставаться до трёх дополнительных результатов. Если keep_recent и start_percent не заданы, Coddy может отложить вытеснение первой порции перед автоматическим сжатием, чтобы сохранить кешированный префикс. Тогда в окне временно остаётся до девяти результатов, подлежащих вытеснению."
 compaction.result_eviction.min_result_bytes:
   en: "Results at or below this size are never evicted (too small to be worth a placeholder). 0 makes every result a candidate."
   ru: "Результаты такого размера и меньше никогда не вытесняются (слишком малы, чтобы заменять их заглушкой). 0 делает кандидатом любой результат."
