@@ -162,6 +162,7 @@ export function SessionCard({
   onDelete,
   onArchive,
   onStop,
+  onPin,
   selected = false,
   selecting = false,
   onSelectToggle,
@@ -178,6 +179,8 @@ export function SessionCard({
    * prompt-waiting included.
    */
   onStop?: (id: string) => void;
+  /** Keeps the session at the top of its column, or lets it back into the order. */
+  onPin?: (id: string, pinned: boolean) => void;
   /** Whether this card is part of the board's selection. */
   selected?: boolean;
   /** Whether any card is selected: a shift-click extends a range only then. */
@@ -366,7 +369,7 @@ export function SessionCard({
         data-testid="dashboard-card"
         data-status={status}
       >
-        <span className="dashboard-card-head">
+        <span className="dashboard-card-title-row">
           {session.pinned ? (
             <span
               className="dashboard-card-pin"
@@ -376,12 +379,12 @@ export function SessionCard({
               <PinIcon />
             </span>
           ) : null}
-        </span>
-        <span
-          ref={titleRef}
-          className={`dashboard-card-title${editing ? " is-editing" : ""}`}
-        >
-          {editing ? draft || "\u00a0" : name}
+          <span
+            ref={titleRef}
+            className={`dashboard-card-title${editing ? " is-editing" : ""}`}
+          >
+            {editing ? draft || "\u00a0" : name}
+          </span>
         </span>
         <span className="dashboard-card-meta">
           {session.model ? (
@@ -508,6 +511,18 @@ export function SessionCard({
             startsGroup: turnRunning && !!onStop,
             onPick: beginRename,
           },
+          ...(onPin
+            ? [
+                {
+                  key: "pin",
+                  label: session.pinned
+                    ? t("sessions.unpin")
+                    : t("sessions.pin"),
+                  testId: `dashboard-menu-pin-${session.id}`,
+                  onPick: () => onPin(session.id, !session.pinned),
+                },
+              ]
+            : []),
           {
             key: "archive",
             label: t("sessions.archive"),

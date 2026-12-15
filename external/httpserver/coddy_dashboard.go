@@ -99,6 +99,7 @@ func (s *Server) coddyDashboard(w http.ResponseWriter, r *http.Request) {
 		ent    map[string]interface{}
 		status string
 		at     time.Time
+		pinned bool
 	}
 	rows := make([]dashboardRow, 0, len(snap.rows))
 	repoRoots := make(map[string]string)
@@ -177,13 +178,18 @@ func (s *Server) coddyDashboard(w http.ResponseWriter, r *http.Request) {
 			ent["tasksRunning"] = running
 			ent["tasksTotal"] = total
 		}
-		rows = append(rows, dashboardRow{ent: ent, status: status, at: at})
+		rows = append(rows, dashboardRow{ent: ent, status: status, at: at, pinned: row.Pinned})
 	}
 
 	sort.SliceStable(rows, func(i, j int) bool {
 		ri, rj := dashboardStatusRank(rows[i].status), dashboardStatusRank(rows[j].status)
 		if ri != rj {
 			return ri < rj
+		}
+		// A pinned session leads its column: the operator put it forward on
+		// purpose, so it outranks the newest-first order below.
+		if rows[i].pinned != rows[j].pinned {
+			return rows[i].pinned
 		}
 		return rows[i].at.After(rows[j].at)
 	})

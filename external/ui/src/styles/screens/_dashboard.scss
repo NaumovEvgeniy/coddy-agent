@@ -505,15 +505,23 @@
   background: var(--coddy-surface-muted);
 }
 
-.dashboard-card-head {
+.dashboard-card-title-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 5px;
   min-width: 0;
 }
 
+.dashboard-card-title-row .dashboard-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Inline with the first line of the title: the mark takes no line of its own. */
 .dashboard-card-pin {
   display: inline-flex;
+  flex: none;
+  margin-top: 2px;
   color: var(--muted);
 }
 
@@ -743,95 +751,6 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: mix-text(72%);
-}
-
-/* ---------------------------------------------------------------------------
-   The guide of the board: what the columns hold, what a card's menu does and
-   how a batch of cards is picked.
-   --------------------------------------------------------------------------- */
-
-.dashboard-dialog.dashboard-help {
-  width: min(620px, 100%);
-  max-height: calc(84vh - 16px);
-}
-
-.dashboard-help-body {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-
-.dashboard-help-intro,
-.dashboard-help-lead {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-
-.dashboard-help-section h3 {
-  margin: 0 0 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: mix-text(62%);
-}
-
-.dashboard-help-list {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 16px;
-  margin: 0;
-  align-items: baseline;
-}
-
-.dashboard-help-list dt {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.dashboard-help-list dd {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-
-.dashboard-help-tips {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin: 0;
-  padding-left: 18px;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-
-.dashboard-help-tips li::marker {
-  color: var(--accent);
-}
-
-@media (max-width: 599px) {
-  .dashboard-help-list {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-
-  .dashboard-help-list dt {
-    white-space: normal;
-  }
-
-  .dashboard-help-list dd {
-    margin-bottom: 8px;
-  }
 }
 
 /* ---------------------------------------------------------------------------

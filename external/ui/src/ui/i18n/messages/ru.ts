@@ -389,41 +389,6 @@ export const messagesRu: Record<string, string> = {
   "dashboard.card.changed": "Последнее изменение: {time}",
   "dashboard.card.noTitle": "Сессия без названия",
   "dashboard.help.open": "Как устроен дашборд",
-  "dashboard.help.title": "Как устроен дашборд",
-  "dashboard.help.close": "Закрыть справку",
-  "dashboard.help.intro":
-    "Каждый чат этого сервера - карточка на доске, в колонке того, что он делает сейчас. Пока вкладка видна, доска перечитывает сервер каждые 10 секунд.",
-  "dashboard.help.columns.title": "Колонки",
-  "dashboard.help.column.working": "Собственный ход чата идёт прямо сейчас.",
-  "dashboard.help.column.background":
-    "Ход уже не идёт, но начатая им фоновая работа - команды, агенты - ещё выполняется.",
-  "dashboard.help.column.waiting":
-    "Чат ждёт вашего ответа: запроса разрешения или вопроса.",
-  "dashboard.help.column.error":
-    "Последний ход завершился ошибкой, и сейчас в чате ничего не идёт.",
-  "dashboard.help.column.idle":
-    "Завершённые чаты за окно простоя, по умолчанию 24 часа. У непрочитанного слева остаётся полоса акцента.",
-  "dashboard.help.menu.title": "Меню карточки",
-  "dashboard.help.menu.intro":
-    "Левый щелчок открывает чат. Правый щелчок открывает меню карточки:",
-  "dashboard.help.menu.stop":
-    "заканчивает идущий ход так же, как остановка в поле ввода. Пункт есть, только пока идёт собственный ход чата.",
-  "dashboard.help.menu.rename":
-    "правит название на месте. Enter сохраняет его, Escape или уход фокуса отменяет правку.",
-  "dashboard.help.menu.archive":
-    "сначала спрашивает, потом убирает чат в историю.",
-  "dashboard.help.menu.delete":
-    "сначала спрашивает, потом безвозвратно удаляет чат вместе с сообщениями.",
-  "dashboard.help.selection.title": "Несколько чатов сразу",
-  "dashboard.help.selection.intro":
-    "Выберите карточки, чтобы действовать сразу над группой, а не над одним чатом:",
-  "dashboard.help.selection.toggle":
-    "Ctrl+клик (Cmd на Mac) выбирает карточку или снимает выбор.",
-  "dashboard.help.selection.range":
-    "Shift+клик выбирает всё от последней выбранной карточки до этой, в том порядке, как доска их рисует, колонка за колонкой.",
-  "dashboard.help.selection.escape": "Escape снимает выбор.",
-  "dashboard.help.selection.bar":
-    "Пока что-то выбрано, нижняя панель считает выбранное и предлагает архивировать, удалить или отменить.",
   "dashboard.providers.title": "Лимиты провайдеров",
   "dashboard.providers.refresh": "Обновить лимиты провайдеров",
   "dashboard.providers.empty":

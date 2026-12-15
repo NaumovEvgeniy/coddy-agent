@@ -9549,6 +9549,7 @@ export function App() {
               }
               onArchiveSession={(id) => archiveSession(id, true)}
               onStopSession={(id) => stopActiveGeneration(id)}
+              onPinSession={(id, pinned) => pinSession(id, pinned)}
               // Every opening of the dialog is a new chat: the selectors and the
               // workspace choice start from the defaults again, so a pick made
               // for the last chat on this board is never inherited by the next.

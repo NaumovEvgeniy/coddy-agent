@@ -11,8 +11,8 @@ import { useT } from "../i18n/I18nProvider";
 import { CoddyWorkIndicator } from "../messages/CoddyWorkIndicator";
 import { useRailEscapeStep } from "../nav/railEscape";
 import { ATTENTION_EVENT } from "../pwa/notifications";
+import { appNavHrefDocs } from "../scheduler/hashRoute";
 import { fetchDashboard } from "./api";
-import { DashboardHelpDialog } from "./DashboardHelpDialog";
 import { NewChatDialog } from "./NewChatDialog";
 import { ProviderStrip } from "./ProviderStrip";
 import { knownStatus, SessionCard } from "./SessionCard";
@@ -112,6 +112,7 @@ export default function DashboardView({
   onDeleteSession,
   onArchiveSession,
   onStopSession,
+  onPinSession,
   onNewChatOpen,
 }: {
   onClose: () => void;
@@ -127,6 +128,8 @@ export default function DashboardView({
   onArchiveSession?: (id: string) => boolean | Promise<boolean>;
   /** Ends that session's turn, the same way the composer's Stop does. */
   onStopSession?: (id: string) => void | Promise<void>;
+  /** Pins that session to the top of its column, or unpins it. */
+  onPinSession?: (id: string, pinned: boolean) => void | Promise<void>;
   /** Opens the new-chat dialog. App takes it as the dialog's "New chat": the
    *  selectors and the workspace choice start fresh every time it opens, while
    *  the text and the attachments typed on the board are kept. */
@@ -143,7 +146,6 @@ export default function DashboardView({
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [newChatOpen, setNewChatOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   /** The cards picked for a batch action, by session id. */
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -432,6 +434,19 @@ export default function DashboardView({
     [onStopSession, read],
   );
 
+  // A pin changes the order of a column, and the server owns that order: the
+  // board reads again once the write is through rather than moving the card
+  // itself.
+  const pinSession = useCallback(
+    (id: string, pinned: boolean) => {
+      void (async () => {
+        await onPinSession?.(id, pinned);
+        await read({ force: true });
+      })();
+    },
+    [onPinSession, read],
+  );
+
   const byStatus = useMemo(() => {
     const groups: Record<DashboardStatus, DashboardSession[]> = {
       waiting: [],
@@ -659,16 +674,14 @@ export default function DashboardView({
         <div className="dashboard-head-titles">
           <div className="dashboard-title-row">
             <h2 className="dashboard-title">{t("dashboard.title")}</h2>
-            <button
-              type="button"
+            <a
               className="dashboard-help-btn"
+              href={appNavHrefDocs("surfaces/dashboard")}
               aria-label={t("dashboard.help.open")}
-              aria-haspopup="dialog"
-              onClick={() => setHelpOpen(true)}
               data-testid="dashboard-help"
             >
               <IconHelp />
-            </button>
+            </a>
           </div>
           <p className="dashboard-subtitle">{t("dashboard.subtitle")}</p>
         </div>
@@ -816,6 +829,7 @@ export default function DashboardView({
                           onSelectToggle={toggleSelected}
                           onSelectRange={extendSelection}
                           {...(onStopSession ? { onStop: stopSession } : {})}
+                          {...(onPinSession ? { onPin: pinSession } : {})}
                         />
                       ))}
                       {rows.length === 0 ? (
@@ -875,13 +889,6 @@ export default function DashboardView({
         <NewChatDialog
           composer={composer}
           onClose={() => setNewChatOpen(false)}
-        />
-      ) : null}
-
-      {helpOpen ? (
-        <DashboardHelpDialog
-          columns={COLUMNS}
-          onClose={() => setHelpOpen(false)}
         />
       ) : null}
     </div>

@@ -262,6 +262,32 @@ describe("columns", () => {
     ).toBeInTheDocument();
   });
 
+  test("a pinned card keeps its pin on the title's line, with no empty row above", async () => {
+    vi.stubGlobal("fetch", fetchAnswering());
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+      />,
+    );
+    const card = await screen.findByRole("button", {
+      name: "Open session Deploy?, unread",
+    });
+    const pin = within(card).getByRole("img", { name: "Pinned" });
+    const row = pin.parentElement;
+    // The pin shares the title's row and comes first: a card with no pin has
+    // no row of its own, so nothing is left empty above the title.
+    expect(row).toHaveClass("dashboard-card-title-row");
+    expect(row?.firstElementChild).toBe(pin);
+    expect(row).toContainElement(within(card).getByText("Deploy?"));
+    expect(card.querySelector(".dashboard-card-head")).toBeNull();
+    const plain = screen.getByRole("button", { name: "Open session Done" });
+    expect(within(plain).queryByRole("img", { name: "Pinned" })).toBeNull();
+  });
+
   test("a card does not repeat the status its column already names", async () => {
     vi.stubGlobal("fetch", fetchAnswering());
     render(
@@ -514,6 +540,43 @@ describe("the card menu", () => {
       screen.getByTestId("dashboard-menu-delete-sess_work"),
     ).toHaveTextContent("Delete");
     expect(screen.queryByTestId("dashboard-menu-stop-sess_work")).toBeNull();
+  });
+
+  test("the menu pins a card or unpins it, and the board reads again", async () => {
+    const fetchMock = fetchAnswering();
+    vi.stubGlobal("fetch", fetchMock);
+    const onPin = vi.fn(async () => {});
+    render(
+      <DashboardView
+        onClose={noop}
+        onOpenSession={noop}
+        onOpenSettings={noop}
+        enabled
+        composer={composer}
+        onPinSession={onPin}
+      />,
+    );
+    const pinned = await screen.findByRole("button", {
+      name: "Open session Deploy?, unread",
+    });
+    const before = dashboardCalls(fetchMock);
+    fireEvent.contextMenu(pinned, { clientX: 40, clientY: 50 });
+    const unpin = screen.getByTestId("dashboard-menu-pin-sess_wait");
+    expect(unpin).toHaveTextContent("Unpin");
+    fireEvent.click(unpin);
+    expect(onPin).toHaveBeenCalledWith("sess_wait", false);
+    // The order of a column is the server's answer, so the board reads it
+    // again instead of moving the card itself.
+    await waitFor(() => expect(dashboardCalls(fetchMock)).toBe(before + 1));
+
+    const plain = screen.getByRole("button", {
+      name: "Open session Fixing the parser",
+    });
+    fireEvent.contextMenu(plain, { clientX: 40, clientY: 50 });
+    const pin = screen.getByTestId("dashboard-menu-pin-sess_work");
+    expect(pin).toHaveTextContent("Pin to the top");
+    fireEvent.click(pin);
+    expect(onPin).toHaveBeenLastCalledWith("sess_work", true);
   });
 
   test("a running card offers Stop, and that ends its turn", async () => {
@@ -946,7 +1009,7 @@ test("the todo badge shows only while something in the checklist is open", async
 });
 
 describe("the guide", () => {
-  const renderBoard = async () => {
+  test("the question mark links to the dashboard page of the documentation", async () => {
     vi.stubGlobal("fetch", fetchAnswering());
     render(
       <DashboardView
@@ -958,64 +1021,9 @@ describe("the guide", () => {
       />,
     );
     await screen.findByText("Fixing the parser");
-  };
-
-  test("the question mark opens the guide on the columns, the menu and the selection", async () => {
-    await renderBoard();
-    const help = screen.getByTestId("dashboard-help");
-    help.focus();
-    fireEvent.click(help);
-    const dialog = await screen.findByTestId("dashboard-help-dialog");
-    expect(dialog).toHaveAccessibleName("How the dashboard works");
-    expect(within(dialog).getByText("Columns")).toBeInTheDocument();
-    // Every column the board draws is described, in the board's order.
-    const columns = [...dialog.querySelectorAll(".dashboard-help-section")][0]!;
-    expect(
-      [...columns.querySelectorAll(".dashboard-status")].map(
-        (chip) => chip.textContent,
-      ),
-    ).toEqual([
-      "Working",
-      "Background",
-      "Waiting for you",
-      "Failed",
-      "Finished",
-    ]);
-    expect(within(dialog).getByText("Card menu")).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Several chats at once"),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(/Ctrl\+click.*picks a card/i),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(/Shift\+click.*from the last picked card/i),
-    ).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() =>
-      expect(screen.queryByTestId("dashboard-help-dialog")).toBeNull(),
-    );
-    // The question mark gets the focus back, as it had it before.
-    expect(help).toHaveFocus();
-  });
-
-  test("Escape closes the guide before the board's selection step hears it", async () => {
-    await renderBoard();
-    fireEvent.click(screen.getAllByTestId("dashboard-card")[0]!, {
-      ctrlKey: true,
-    });
-    expect(screen.getByTestId("dashboard-selection")).toHaveTextContent(
-      "1 chat selected",
-    );
-    fireEvent.click(screen.getByTestId("dashboard-help"));
-    await screen.findByTestId("dashboard-help-dialog");
-    // false = the key was claimed, so the rail's Escape step skips it.
-    expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false);
-    await waitFor(() =>
-      expect(screen.queryByTestId("dashboard-help-dialog")).toBeNull(),
-    );
-    expect(screen.getByTestId("dashboard-selection")).toHaveTextContent(
-      "1 chat selected",
+    expect(screen.getByTestId("dashboard-help")).toHaveAttribute(
+      "href",
+      "#/docs/surfaces/dashboard",
     );
   });
 });

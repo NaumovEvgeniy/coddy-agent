@@ -59,7 +59,11 @@ func TestDashboardListsRootSessionsWithinTheIdleWindow(t *testing.T) {
 		}
 		meta["version"] = 1
 		meta["id"] = filepath.Base(rel)
-		meta["pinned"] = true
+		// An empty fixture stays listed only when it is pinned: the listing
+		// drops a conversation nobody wrote in otherwise.
+		if _, set := meta["pinned"]; !set {
+			meta["pinned"] = true
+		}
 		b, err := json.Marshal(meta)
 		if err != nil {
 			t.Fatal(err)
@@ -75,6 +79,12 @@ func TestDashboardListsRootSessionsWithinTheIdleWindow(t *testing.T) {
 		"readActivitySeq": 0,
 	})
 	write("sess_recent", map[string]interface{}{"updatedAt": ago(time.Hour)})
+	// Newer than both pinned sessions, yet unpinned: it must still come after
+	// them in its column.
+	write("sess_plain", map[string]interface{}{"updatedAt": ago(2 * time.Minute), "pinned": false})
+	if err := os.WriteFile(filepath.Join(root, "sess_plain", "messages.json"), []byte(`{"version":1,"messages":[{"role":"user","content":"hi"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	write("sess_old", map[string]interface{}{"updatedAt": ago(48 * time.Hour)})
 	write(filepath.Join("sess_unread", "subagents", "sess_child"), map[string]interface{}{
 		"updatedAt":   ago(5 * time.Minute),
@@ -131,8 +141,8 @@ func TestDashboardListsRootSessionsWithinTheIdleWindow(t *testing.T) {
 	}
 
 	ids, rows := read("")
-	if len(ids) != 2 || ids[0] != "sess_unread" || ids[1] != "sess_recent" {
-		t.Fatalf("listed %v, want the two sessions inside the window, newest first", ids)
+	if len(ids) != 3 || ids[0] != "sess_unread" || ids[1] != "sess_recent" || ids[2] != "sess_plain" {
+		t.Fatalf("listed %v, want the pinned sessions first (newest first) and the unpinned one after them", ids)
 	}
 	unread := rows["sess_unread"]
 	if unread["status"] != dashboardIdle || unread["unread"] != true {
@@ -160,7 +170,7 @@ func TestDashboardListsRootSessionsWithinTheIdleWindow(t *testing.T) {
 	if got, _ := read("?limit=1&cursor=1"); len(got) != 1 || got[0] != "sess_recent" {
 		t.Fatalf("second page = %v, want just sess_recent", got)
 	}
-	if got, _ := read("?all=true&limit=1"); len(got) != 2 || got[0] != "sess_unread" || got[1] != "sess_recent" {
-		t.Fatalf("all=true listing = %v, want both sessions in one snapshot", got)
+	if got, _ := read("?all=true&limit=1"); len(got) != 3 || got[0] != "sess_unread" || got[1] != "sess_recent" || got[2] != "sess_plain" {
+		t.Fatalf("all=true listing = %v, want every session in one snapshot", got)
 	}
 }
