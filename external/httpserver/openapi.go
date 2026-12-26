@@ -4072,6 +4072,45 @@ func openAPISpec() map[string]interface{} {
 					},
 				},
 			},
+			"/coddy/mcp/{name}/tools/{tool}/permission": map[string]interface{}{
+				"post": map[string]interface{}{
+					"summary":     "Set or clear an MCP tool permission",
+					"description": "Send the server's `source` as `scope` and its `digest` from GET /coddy/mcp. An empty permission restores the default. A changed declaration or scope returns 409 without updating the permission.",
+					"operationId": "setMCPToolPermission",
+					"parameters":  []interface{}{mcpServerNameParam(), mcpToolNameParam(), mcpWorkspaceSessionParam()},
+					"requestBody": map[string]interface{}{
+						"required": true,
+						"content": map[string]interface{}{
+							"application/json": map[string]interface{}{
+								"schema": map[string]interface{}{
+									"type": "object", "required": []string{"permission", "scope", "digest"},
+									"properties": map[string]interface{}{
+										"permission": map[string]interface{}{"type": "string", "enum": []string{"", "ask", "allow"}},
+										"scope":      map[string]interface{}{"type": "string", "enum": []string{"global", "local"}},
+										"digest":     map[string]interface{}{"type": "string", "minLength": 1},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]interface{}{
+						"200": map[string]interface{}{
+							"description": "Permission saved.",
+							"content": map[string]interface{}{
+								"application/json": map[string]interface{}{
+									"schema": map[string]interface{}{
+										"type": "object", "required": []string{"ok"},
+										"properties": map[string]interface{}{"ok": map[string]string{"type": "boolean"}},
+									},
+								},
+							},
+						},
+						"400": errorResponseRef(),
+						"404": errorResponseRef(),
+						"409": errorResponseRef(),
+					},
+				},
+			},
 			"/coddy/mcp/{name}": map[string]interface{}{
 				"put": map[string]interface{}{
 					"summary":     "Create or update an mcp.json MCP server",
@@ -4864,6 +4903,7 @@ func openAPISpec() map[string]interface{} {
 						"name":        map[string]string{"type": "string", "description": "Tool name as advertised by the server."},
 						"description": map[string]string{"type": "string"},
 						"enabled":     map[string]interface{}{"type": "boolean", "description": "False when the tool is in the server's disabled-tools list."},
+						"permission":  map[string]interface{}{"type": "string", "enum": []string{"ask", "allow"}, "description": "Tool permission override. Omitted when the tool inherits the default."},
 					},
 				},
 				"MCPServerRow": map[string]interface{}{
@@ -4886,6 +4926,7 @@ func openAPISpec() map[string]interface{} {
 						"trusted":     map[string]interface{}{"type": "boolean", "description": "False only for a project entry the workspace trust gate holds back."},
 						"gated":       map[string]interface{}{"type": "boolean", "description": "True for project-local entries, the ones the trust gate applies to."},
 						"fingerprint": map[string]string{"type": "string", "description": "Digest of the command-bearing declaration; an approval binds to this value."},
+						"digest":      map[string]string{"type": "string", "description": "Same declaration digest as fingerprint. Send with the scope when changing a tool permission."},
 						"tools": map[string]interface{}{
 							"type":  "array",
 							"items": map[string]interface{}{"$ref": "#/components/schemas/MCPToolRow"},

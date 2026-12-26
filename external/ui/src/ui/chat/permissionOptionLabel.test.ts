@@ -60,3 +60,11 @@ test("the session-wide switches of #292 are translated", () => {
     "Правки без вопросов до конца сессии",
   );
 });
+
+test("the MCP approval distinguishes a single call from a standing rule", () => {
+  const once = { optionId: "allow", name: "Allow once", kind: "allow_once" };
+  expect(permissionOptionLabel(once)).toBe("Allow once");
+  setLocale("ru");
+  expect(permissionOptionLabel(once)).toBe("Разрешить один раз");
+  expect(permissionOptionLabel({ ...once, name: "Allow" })).toBe("Разрешить");
+});

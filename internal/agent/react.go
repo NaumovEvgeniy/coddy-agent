@@ -2970,13 +2970,13 @@ func (a *Agent) executeToolCall(ctx context.Context, tc llm.ToolCall, env *tools
 		argsPersistErr = session.WriteToolCallArgs(sessionDir, tc.ID, tc.InputJSON)
 	}
 
-	// Mark as in_progress, include raw InputJSON so connected clients can show args.
+	// Show arguments without exposing MCP credentials on the progress card.
 	_ = a.updateSender().SendSessionUpdate(sessionID, acp.ToolCallStatusUpdate{
 		SessionUpdate: acp.UpdateTypeToolCallUpdate,
 		ToolCallID:    tc.ID,
 		Status:        "in_progress",
 		Content: []acp.ToolCallResultItem{
-			{Type: "content", Content: acp.ContentBlock{Type: "text", Text: tc.InputJSON}},
+			{Type: "content", Content: acp.ContentBlock{Type: "text", Text: visibleToolArgs(tc)}},
 		},
 	})
 
@@ -3055,7 +3055,7 @@ func (a *Agent) executeToolCall(ctx context.Context, tc llm.ToolCall, env *tools
 				ToolCallID:    tc.ID,
 				Status:        "in_progress",
 				Content: []acp.ToolCallResultItem{
-					{Type: "content", Content: acp.ContentBlock{Type: "text", Text: tc.InputJSON}},
+					{Type: "content", Content: acp.ContentBlock{Type: "text", Text: visibleToolArgs(tc)}},
 				},
 			})
 		}
@@ -3097,6 +3097,22 @@ func (a *Agent) executeToolCall(ctx context.Context, tc llm.ToolCall, env *tools
 		a.finishToolCall(sessionDir, sessionID, tc, result, nil, "cancelled")
 		return result, nil
 	}
+	var call *mcpCall
+	if isMCPToolName(tc.Name) {
+		var err error
+		call, err = a.prepareMCPCall(tc, decision.forced)
+		if err == nil && skipPermission {
+			err = call.resume(ctx, a)
+		}
+		if err != nil {
+			a.finishToolCall(sessionDir, sessionID, tc, "", err, "failed")
+			return "", err
+		}
+		// An explicit ask cannot be waived by bypass, an allow hook, or a sender.
+		if call.ask {
+			decision.required, decision.forced = true, true
+		}
+	}
 	requiresPerm, forced, transferFiles := decision.required, decision.forced, decision.transferFiles
 	safetyNote, safetyRefusal := decision.safetyNote, decision.safetyRefusal
 
@@ -3134,6 +3150,15 @@ func (a *Agent) executeToolCall(ctx context.Context, tc llm.ToolCall, env *tools
 			promptBody += "\n\nRestores the pre-commit snapshot (config.yaml.prev) over the active configuration; " +
 				"changes committed after that snapshot leave the active file."
 		}
+		options := toolPermissionOptions(tc, decision, permission.OptionContext{
+			Mode: env.PermissionMode, SessionSwitch: a.subagent == nil && !hookRes.ask && !transferFiles, ExactGrantOnly: safetyNote != "",
+		})
+		var binding string
+		if call != nil {
+			promptBody = call.prompt(tc.InputJSON, env.Lang)
+			options = call.options()
+			binding = call.binding
+		}
 		if argsPersistErr != nil {
 			result := session.ToolResultArgsNotPersistedPrefix + argsPersistErr.Error()
 			a.finishToolCall(sessionDir, sessionID, tc, result, nil, "cancelled")
@@ -3164,11 +3189,8 @@ func (a *Agent) executeToolCall(ctx context.Context, tc llm.ToolCall, env *tools
 					{Type: "content", Content: acp.ContentBlock{Type: "text", Text: promptBody}},
 				},
 			},
-			Options: toolPermissionOptions(tc, decision, permission.OptionContext{
-				Mode:           env.PermissionMode,
-				SessionSwitch:  a.subagent == nil && !hookRes.ask && !transferFiles,
-				ExactGrantOnly: safetyNote != "",
-			}),
+			Options:               options,
+			MCPBinding:            binding,
 			SessionPermissionMode: askedUnder,
 			Forced:                forced,
 		})
@@ -3201,7 +3223,12 @@ func (a *Agent) executeToolCall(ctx context.Context, tc llm.ToolCall, env *tools
 			})
 			return permissionDeniedResult(permResult), nil
 		}
-		if decision.canvasEdit != nil {
+		if call != nil {
+			if err := call.approve(ctx, a, permResult); err != nil {
+				a.finishToolCall(sessionDir, sessionID, tc, "", err, "failed")
+				return "", err
+			}
+		} else if decision.canvasEdit != nil {
 			if st := sessionStatePtr(a.state); st != nil && decision.canvasGrant != "" && permResult.OptionID == permission.OptionAllowAlways {
 				st.AddWriteGrantIfNew(decision.canvasGrant)
 			}
@@ -3262,11 +3289,8 @@ func (a *Agent) executeToolCall(ctx context.Context, tc llm.ToolCall, env *tools
 		}
 		return a.completeToolCall(ctx, sessionDir, sessionID, tc, hookRes, mode, result, execErr, ranFor)
 	}
-	// Check if it's an MCP tool (name contains __).
-	if idx := strings.Index(tc.Name, "__"); idx >= 0 {
-		serverName := tc.Name[:idx]
-		toolName := tc.Name[idx+2:]
-		result, execErr = a.callMCPTool(ctx, serverName, toolName, tc.InputJSON)
+	if call != nil {
+		result, execErr = a.callMCPTool(ctx, call, tc.InputJSON)
 		// MCP calls bypass the registry, so apply the output ceiling here (the
 		// "default" knob, since MCP tool names are not individually configured).
 		if execErr == nil {
@@ -3658,63 +3682,59 @@ func mcpToolDefinitions(clients []*mcp.Client, allowed func(server, tool string)
 
 // callMCPTool routes a tool call to the appropriate MCP client. Disabled
 // tools are rejected here too so stale history cannot invoke them.
-func (a *Agent) callMCPTool(ctx context.Context, serverName, toolName, argsJSON string) (string, error) {
-	if allowed := a.state.GetMCPToolFilter(); !allowed(serverName, toolName) {
-		return "", fmt.Errorf("MCP tool %s__%s is disabled", serverName, toolName)
+func (a *Agent) callMCPTool(ctx context.Context, call *mcpCall, argsJSON string) (string, error) {
+	if err := call.validate(a); err != nil {
+		return "", err
 	}
-	for _, client := range a.state.GetMCPClients() {
-		if client.Name() == serverName {
-			result, err := client.CallToolResult(ctx, toolName, argsJSON)
-			if err != nil {
-				return "", err
+	serverName, toolName := call.client.Name(), call.tool
+	result, err := call.client.CallToolResult(ctx, toolName, argsJSON)
+	if err != nil {
+		return "", err
+	}
+	// The pictures go the way a read's do (tool_images.go), checked
+	// against what every provider takes and told by their content;
+	// one no provider would take is named in the result instead.
+	// A picture keeps the number of its block in the result.
+	var kept, notes []string
+	for _, img := range result.Images {
+		data, mimeType, err := fstools.PrepareImageForModel(img.Data)
+		if err != nil {
+			// A picture no model would take still reaches the agent,
+			// as a file it can open (and, say, scale down).
+			note := fmt.Sprintf("[MCP image %d omitted: %v]", img.Index, err)
+			if path, saveErr := session.SaveToolFileAsset(a.state.GetPersistedSessionDir(),
+				fmt.Sprintf("%s-%s-image-%d", serverName, toolName, img.Index), img.MIMEType, img.Data); saveErr == nil {
+				note = fmt.Sprintf("[MCP image %d omitted: %v; the data is kept as %s]", img.Index, err, path)
 			}
-			// The pictures go the way a read's do (tool_images.go), checked
-			// against what every provider takes and told by their content;
-			// one no provider would take is named in the result instead.
-			// A picture keeps the number of its block in the result.
-			var kept, notes []string
-			for _, img := range result.Images {
-				data, mimeType, err := fstools.PrepareImageForModel(img.Data)
-				if err != nil {
-					// A picture no model would take still reaches the agent,
-					// as a file it can open (and, say, scale down).
-					note := fmt.Sprintf("[MCP image %d omitted: %v]", img.Index, err)
-					if path, saveErr := session.SaveToolFileAsset(a.state.GetPersistedSessionDir(),
-						fmt.Sprintf("%s-%s-image-%d", serverName, toolName, img.Index), img.MIMEType, img.Data); saveErr == nil {
-						note = fmt.Sprintf("[MCP image %d omitted: %v; the data is kept as %s]", img.Index, err, path)
-					}
-					notes = append(notes, note)
-					continue
-				}
-				name := fmt.Sprintf("%s-%s-%d%s", serverName, toolName, img.Index, session.ToolImageExt(mimeType))
-				if err := a.recordToolImage(name, mimeType, data); err != nil {
-					return "", err
-				}
-				kept = append(kept, fmt.Sprintf("[MCP image %d: %s]", img.Index, name))
-			}
-			// A file no model is shown is kept with the session, where the
-			// agent can open it, and named in the result.
-			for _, f := range result.Files {
-				notes = append(notes, a.keepToolFile(serverName, toolName, f))
-			}
-			lines := []string{result.Text}
-			if strings.TrimSpace(result.Text) == "" {
-				// A result with no text of its own still says what it
-				// returned: an empty tool result shows nothing in the console
-				// or an editor, and not every provider takes one.
-				lines = kept
-			}
-			lines = append(lines, notes...)
-			var text []string
-			for _, line := range lines {
-				if line != "" {
-					text = append(text, line)
-				}
-			}
-			return strings.Join(text, "\n"), nil
+			notes = append(notes, note)
+			continue
+		}
+		name := fmt.Sprintf("%s-%s-%d%s", serverName, toolName, img.Index, session.ToolImageExt(mimeType))
+		if err := a.recordToolImage(name, mimeType, data); err != nil {
+			return "", err
+		}
+		kept = append(kept, fmt.Sprintf("[MCP image %d: %s]", img.Index, name))
+	}
+	// A file no model is shown is kept with the session, where the
+	// agent can open it, and named in the result.
+	for _, f := range result.Files {
+		notes = append(notes, a.keepToolFile(serverName, toolName, f))
+	}
+	lines := []string{result.Text}
+	if strings.TrimSpace(result.Text) == "" {
+		// A result with no text of its own still says what it
+		// returned: an empty tool result shows nothing in the console
+		// or an editor, and not every provider takes one.
+		lines = kept
+	}
+	lines = append(lines, notes...)
+	var text []string
+	for _, line := range lines {
+		if line != "" {
+			text = append(text, line)
 		}
 	}
-	return "", fmt.Errorf("MCP server not found: %s", serverName)
+	return strings.Join(text, "\n"), nil
 }
 
 // currentToolDefinitions is the tool set a request carries: what the session

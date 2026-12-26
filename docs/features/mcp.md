@@ -16,7 +16,7 @@ add its own:
 3. **Per-session** - provided by the ACP client in `session/new` parameters
 
 `config.yaml` declares no MCP server. It keeps only the `mcp` settings that are not tied to
-one server (`project_trust`, `idle_timeout_seconds`), and a config that still has the old
+one server (`project_trust`, `default_tool_permission`, `idle_timeout_seconds`), and a config that still has the old
 `mcp_servers` list hands it over on its next load ([Moving from
 config.yaml](#moving-from-configyaml)).
 
@@ -606,11 +606,44 @@ refreshing a token.
 
 ## Permission Model
 
-Whether a server may **start** is decided by the workspace trust gate above. What a running
-server may **do** is not prompted for: MCP tool calls are dispatched without the built-in
-permission prompts that guard filesystem writes and shell commands, and the disable switches
-are the mechanism for restricting them. Prefer running MCP servers with least-privilege
-credentials and disabling tools you do not need.
+Workspace trust decides whether a server can start. A separate rule governs calls to its tools.
+By default (`allow`), Coddy calls enabled MCP tools without a permission prompt. To review calls,
+set this in `config.yaml`:
+
+```yaml
+mcp:
+  default_tool_permission: ask
+```
+
+Under **Settings → MCP servers**, expand the server row. A tool's own rule takes precedence.
+For example, choose **Allow** for `github__search_issues` and **Ask** for `github__create_issue`.
+Coddy can then search without approval but asks before opening an issue. Choose **Inherit** to
+follow the default again. To block calls, disable the tool. `allow` neither enables a tool nor
+approves a server for startup.
+
+![Tool permissions in MCP settings](../assets/mcp/mcp-tool-permissions-dark-1280.png)
+
+*The default is Allow. Only create_issue asks for approval.*
+
+With `ask`, Coddy requests approval even in `bypass` mode. The prompt shows the server, tool,
+description and arguments. Coddy masks values of fields it recognizes as sensitive. **Allow once**
+approves the current call and **Reject** cancels it. **Allow always** saves `allow` for that tool on
+that server, including in future sessions and with different arguments. A temporary server
+supplied by an ACP client offers only one-time approval or rejection.
+
+![Approval for an MCP call to create an issue](../assets/mcp/mcp-tool-approval-dark-1280.png)
+
+*Allow once applies only to the call shown here.*
+
+Coddy stores global server rules in `~/.coddy/mcp.json` (`toolPermissions` and
+`toolPermissionsDigest`) and project server rules in `~/.coddy/mcp-overrides.json`.
+Linked git worktrees share the main checkout's rules. The project's `.coddy/mcp.json` cannot
+grant permissions. A change to the server declaration's fingerprint invalidates the old rules.
+If the declaration changes while you answer, Coddy rejects the call.
+
+If no interface can show the prompt, Coddy rejects the call. A [script](tool-scripts.md) also
+gets a rejection if a call needs approval. Call the tool directly instead. Give the server only
+the privileges it needs and disable unused tools.
 
 ## Popular MCP Servers
 

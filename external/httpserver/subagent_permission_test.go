@@ -193,7 +193,7 @@ func TestDetachedPermissionUnblocksWhenTheRunIsCancelled(t *testing.T) {
 	}
 }
 
-// A child narrowed to bypass is not asked at all, exactly as on the live path.
+// An ordinary request under bypass needs no prompt, exactly as on the live path.
 func TestDetachedPermissionShortCircuitsUnderBypass(t *testing.T) {
 	srv, _ := newDetachedPermissionServer(t)
 	childID := session.NewSessionID()
@@ -208,6 +208,53 @@ func TestDetachedPermissionShortCircuitsUnderBypass(t *testing.T) {
 	}
 	if pendingDetachedPermission(childID) != nil {
 		t.Fatal("a bypassed call still published a prompt")
+	}
+}
+
+func TestDetachedPermissionForcedMCPUnderBypass(t *testing.T) {
+	srv, ts := newDetachedPermissionServer(t)
+	childID := session.NewSessionID()
+	req := detachedRequest(childID, "call_mcp")
+	req.Params.EffectivePermissionMode = config.PermModeBypass
+	req.Params.Forced = true
+	req.Params.ToolCall.Title = "[subagent reviewer] Run: fixture__echo"
+	req.Params.ToolCall.Content = []acp.ToolCallResultItem{{
+		Type: "content", Content: acp.ContentBlock{Type: "text", Text: `fixture (global) echo: {"token":"<redacted>"}`},
+	}}
+	req.Params.Options = []acp.PermissionOption{
+		{OptionID: "allow", Name: "Allow once", Kind: "allow_once"},
+		{OptionID: "allow_always", Name: "Always allow this tool", Kind: "allow_always"},
+		{OptionID: "reject", Name: "Reject", Kind: "reject_once"},
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	answered := make(chan *acp.PermissionResult, 1)
+	go func() {
+		res, _ := srv.RequestDetachedPermission(ctx, req)
+		answered <- res
+	}()
+	pending := waitForDetachedPrompt(t, childID)
+	row, err := json.Marshal(pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := subagentPermissionFrame(detachedPromptAsked, pending)
+	for _, field := range []any{req.Params.Options, req.Params.ToolCall.Content} {
+		want, err := json.Marshal(field)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(row), string(want)) || !strings.Contains(string(frame), string(want)) {
+			t.Fatalf("prompt lost %s: task %s, event %s", want, row, frame)
+		}
+	}
+	status, _ := httpJSON(t, ts, http.MethodPost, "/coddy/sessions/"+childID+"/permission",
+		`{"toolCallId":"call_mcp","optionId":"reject"}`, nil)
+	if status != http.StatusNoContent {
+		t.Fatalf("answer status = %d, want 204", status)
+	}
+	if res := <-answered; res == nil || res.OptionID != "reject" {
+		t.Fatalf("forced bypass result = %+v, want the user's rejection", res)
 	}
 }
 

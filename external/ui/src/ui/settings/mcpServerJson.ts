@@ -15,7 +15,10 @@ export type MCPEntryJson = {
   disabledTools?: string[];
 };
 
+export type MCPToolPermission = "allow" | "ask";
+
 export type MCPToolRow = {
+  permission?: MCPToolPermission;
   name: string;
   description?: string;
   enabled: boolean;
@@ -42,6 +45,8 @@ export type MCPServerRow = {
   name: string;
   /** Scope: global (the agent home's mcp.json) or local (./.coddy/mcp.json). */
   source: MCPScope;
+  /** Binds tool permissions to this declaration, separate from workspace trust. */
+  digest?: string;
   /** Owning file: home (the agent home's mcp.json), project (./.coddy/mcp.json). */
   origin: "home" | "project";
   transport: string;

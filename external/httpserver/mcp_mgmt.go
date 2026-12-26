@@ -38,6 +38,7 @@ func (s *Server) registerMCPManagementRoutes() {
 	s.mux.HandleFunc("POST /coddy/mcp/project-trust", s.coddyMCPProjectTrust)
 	s.mux.HandleFunc("POST /coddy/mcp/{name}/tools/{tool}/enable", s.coddyMCPToolToggle(false))
 	s.mux.HandleFunc("POST /coddy/mcp/{name}/tools/{tool}/disable", s.coddyMCPToolToggle(true))
+	s.mux.HandleFunc("POST /coddy/mcp/{name}/tools/{tool}/permission", s.coddyMCPToolPermission)
 	s.mux.HandleFunc("PUT /coddy/mcp/{name}", s.coddyMCPServerPut)
 	s.mux.HandleFunc("DELETE /coddy/mcp/{name}", s.coddyMCPServerDelete)
 }
@@ -47,6 +48,7 @@ type mcpToolRow struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Enabled     bool   `json:"enabled"`
+	Permission  string `json:"permission,omitempty"`
 }
 
 // mcpServerRow is one merged server in the list response.
@@ -68,6 +70,7 @@ type mcpServerRow struct {
 	Trusted       bool              `json:"trusted"`               // false only for a gated project entry
 	Gated         bool              `json:"gated"`                 // the workspace trust gate applies to this entry
 	Fingerprint   string            `json:"fingerprint,omitempty"` // digest an approval binds to
+	Digest        string            `json:"digest"`
 	Tools         []mcpToolRow      `json:"tools"`
 	DisabledTools []string          `json:"disabled_tools,omitempty"`
 }
@@ -190,6 +193,7 @@ func (s *Server) coddyMCPGet(w http.ResponseWriter, r *http.Request) {
 	for i, srv := range servers {
 		transport := mcp.EffectiveTransport(srv.Config)
 		trust := gate.Evaluate(cwd, srv)
+		digest := mcp.Fingerprint(srv.Config)
 		row := mcpServerRow{
 			Name:          srv.Config.Name,
 			Source:        srv.Scope,
@@ -202,7 +206,8 @@ func (s *Server) coddyMCPGet(w http.ResponseWriter, r *http.Request) {
 			Enabled:       !srv.Config.Disabled,
 			Trusted:       trust == mcp.TrustStateAllowed,
 			Gated:         srv.Origin == mcp.OriginProject,
-			Fingerprint:   mcp.Fingerprint(srv.Config),
+			Fingerprint:   digest,
+			Digest:        digest,
 			Reads:         mcp.ReadsEnvironment(srv.Config),
 			Tools:         []mcpToolRow{},
 			DisabledTools: srv.Config.DisabledTools,
@@ -254,7 +259,10 @@ func (s *Server) coddyMCPGet(w http.ResponseWriter, r *http.Request) {
 			}
 			toolRows := make([]mcpToolRow, 0, len(tools))
 			for _, t := range tools {
-				toolRows = append(toolRows, mcpToolRow{Name: t.Name, Description: t.Description, Enabled: !disabled[t.Name]})
+				toolRows = append(toolRows, mcpToolRow{
+					Name: t.Name, Description: t.Description, Enabled: !disabled[t.Name],
+					Permission: cfgSrv.ToolPermissions[t.Name],
+				})
 			}
 			sort.Slice(toolRows, func(a, b int) bool { return toolRows[a].Name < toolRows[b].Name })
 			rows[i].Tools = toolRows
@@ -465,6 +473,54 @@ func (s *Server) coddyMCPToolToggle(disable bool) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"ok": true})
 	}
+}
+
+func (s *Server) coddyMCPToolPermission(w http.ResponseWriter, r *http.Request) {
+	cwd, ok := s.mcpWorkspace(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Permission *string `json:"permission"` // Only an explicit empty string resets the override.
+		Scope      string  `json:"scope"`
+		Digest     string  `json:"digest"`
+	}
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&body); err != nil || dec.Decode(new(any)) != io.EOF {
+		writeCoddyMCPErr(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if body.Permission == nil || (*body.Permission != "" && *body.Permission != "ask" && *body.Permission != "allow") {
+		writeCoddyMCPErr(w, http.StatusBadRequest, "permission must be ask, allow or an empty string")
+		return
+	}
+	if strings.TrimSpace(body.Digest) == "" {
+		writeCoddyMCPErr(w, http.StatusBadRequest, "missing declaration digest")
+		return
+	}
+	var origin string
+	switch body.Scope {
+	case mcp.ScopeGlobal:
+		origin = mcp.OriginHome
+	case mcp.ScopeLocal:
+		origin = mcp.OriginProject
+	default:
+		writeCoddyMCPErr(w, http.StatusBadRequest, "scope must be global or local")
+		return
+	}
+	name, tool := r.PathValue("name"), r.PathValue("tool")
+	if err := mcp.SetToolPermission(s.activeCfg(), cwd, name, tool, *body.Permission, origin, body.Digest); err != nil {
+		code := http.StatusBadRequest
+		if errors.Is(err, mcp.ErrDeclarationChanged) {
+			code = http.StatusConflict
+		}
+		writeCoddyMCPErr(w, code, err.Error())
+		return
+	}
+	s.publishMCPSettingsChanged()
+	slog.Info("mcp tool permission set", "server", name, "tool", tool, "permission", *body.Permission)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
 func (s *Server) publishMCPSettingsChanged() {

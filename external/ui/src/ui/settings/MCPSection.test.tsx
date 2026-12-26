@@ -474,6 +474,7 @@ test("the idle timeout sits between discovery and the server list", async () => 
   expect(legends).toEqual([
     "MCP discovery",
     "Idle timeout (seconds)",
+    "Default tool permission",
     "MCP servers",
   ]);
   // The policy picker belongs to the first box, the list to the last.
@@ -931,4 +932,41 @@ test("a 409 for an entry deleted since the edit began keeps the card and its rea
   expect(
     document.querySelector(".mcp-editor .settings-error")?.textContent,
   ).toContain("changed in its file");
+});
+
+test("tool permissions bind to the listed declaration and clear without changing availability", async () => {
+  const tool = { name: "read file", enabled: true, permission: "" };
+  const row = { ...listResponse.items[0], digest: "listed", tools: [tool] };
+  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.body) tool.permission = JSON.parse(String(init.body)).permission;
+    return { ok: true, json: async () => ({ items: [row] }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <MCPSection activeSessionId="sess_workspace" defaultToolPermission="ask" />,
+  );
+  fireEvent.click(await screen.findByTestId("mcp-expand-files"));
+  const field = screen.getByRole("combobox", {
+    name: "Permission for files__read file",
+  });
+  expect(field).toHaveDisplayValue("Inherit (Ask)");
+  for (const permission of ["allow", "ask", ""]) {
+    fireEvent.change(field, { target: { value: permission } });
+    await waitFor(() => expect(field).toBeEnabled());
+    expect(field).toHaveValue(permission);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/coddy/mcp/files/tools/read%20file/permission",
+      {
+        method: "POST",
+        headers: {
+          "X-Coddy-Session-ID": "sess_workspace",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ permission, scope: "local", digest: "listed" }),
+      },
+    );
+    expect(
+      screen.getByTestId("mcp-tool-toggle-files-read file"),
+    ).toHaveAttribute("aria-checked", "true");
+  }
 });

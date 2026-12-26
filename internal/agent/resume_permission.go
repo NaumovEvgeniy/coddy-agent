@@ -131,10 +131,16 @@ func (a *Agent) ResumeAfterPermission(ctx context.Context, toolCallID string, pe
 	// pending approval answered after a switch of the toolset, or to a model
 	// whose toolset leaves it out).
 	_, refused := a.toolCallRefused(mode, tc.Name)
-	if st := sessionStatePtr(a.state); st != nil && !refused && !askAgain {
+	if isMCPToolName(tc.Name) {
+		rec, err := session.ReadPendingPermission(sd)
+		if err != nil {
+			return "", fmt.Errorf("read pending MCP approval: %w", err)
+		}
+		ctx = context.WithValue(ctx, mcpResumeKey{}, mcpResume{pending: rec, answer: perm})
+	} else if st := sessionStatePtr(a.state); st != nil && !refused && !askAgain {
 		permission.RecordAllowAlways(st, tc.Name, tc.InputJSON, toolEnv.CWD, perm)
 	}
-	if !refused && !askAgain {
+	if !refused && !askAgain && !isMCPToolName(tc.Name) {
 		a.switchPermissionModeFromDialog(ctx, toolEnv, perm)
 	}
 	if sd != "" {

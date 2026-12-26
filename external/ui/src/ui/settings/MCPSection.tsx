@@ -25,6 +25,7 @@ import {
   validateMCPServerName,
   type MCPScope,
   type MCPServerRow,
+  type MCPToolPermission,
   type ProjectTrust,
 } from "./mcpServerJson";
 
@@ -179,11 +180,14 @@ type EditorState = {
  * the Cursor style — status dot, scope badge, server switch, expandable
  * per-tool switches, and a JSON editor for mcp.json entries of either scope.
  * The list never carries an env or header value, only "<redacted>" in its
- * place, which a save sends back to keep the stored value. Only the idle
- * timeout goes through Save all; the other actions use /coddy/mcp* directly.
+ * place, which a save sends back to keep the stored value. The idle timeout
+ * and default tool permission go through Save all; the other actions use
+ * /coddy/mcp* directly.
  */
 export function MCPSection(props: {
   activeSessionId?: string;
+  defaultToolPermission?: MCPToolPermission;
+  onDefaultToolPermissionChange?: (permission: MCPToolPermission) => void;
   idleTimeout?: unknown;
   onIdleTimeoutChange?: (seconds: number | undefined) => void;
 }) {
@@ -281,18 +285,26 @@ export function MCPSection(props: {
     });
   };
 
-  const onToggleTool = (row: MCPServerRow, tool: string, enabled: boolean) => {
+  const updateTool = (
+    row: MCPServerRow,
+    tool: string,
+    action: "enable" | "disable" | "permission",
+    permission?: MCPToolPermission | "",
+  ) => {
     withBusy(`${row.name}__${tool}`, async () => {
-      const action = enabled ? "disable" : "enable";
       const res = await apiSend(
         activeSessionId,
         `/coddy/mcp/${encodeURIComponent(row.name)}/tools/${encodeURIComponent(tool)}/${action}`,
         "POST",
+        action === "permission"
+          ? { permission, scope: row.source, digest: row.digest }
+          : undefined,
       );
       if (!res.ok) {
         setError(
           res.error || translate("mcp.error.toggleTool", { action, tool }),
         );
+        if (res.status === 409) await loadServers();
       } else await loadServers();
     });
   };
@@ -432,6 +444,16 @@ export function MCPSection(props: {
     "idleTimeout",
     t(SETTINGS_TEXTS.mcpIdleTimeout.label),
   );
+  const permissionHeading = useSpecialRowLabel(
+    "defaultToolPermission",
+    t(SETTINGS_TEXTS.mcpDefaultToolPermission.label),
+  );
+  const defaultPermission = props.defaultToolPermission ?? "allow";
+  const permissionOptions = (["allow", "ask"] as const).map((value) => (
+    <option key={value} value={value}>
+      {t(`mcp.permission.${value}`)}
+    </option>
+  ));
   const serversHeading = useSpecialRowLabel(
     "servers",
     t(SETTINGS_TEXTS.mcpServers.label),
@@ -494,6 +516,32 @@ export function MCPSection(props: {
             );
           }}
         />
+      </fieldset>
+    ),
+    defaultToolPermission: (
+      <fieldset
+        className="settings-fieldset"
+        data-settings-anchor={landmarkAnchor(
+          MCP_SECTION_ID,
+          "defaultToolPermission",
+        )}
+      >
+        <LegendWithHint
+          label={permissionHeading}
+          description={t(SETTINGS_TEXTS.mcpDefaultToolPermission.desc)}
+        />
+        <select
+          className="settings-input"
+          aria-label={permissionHeading}
+          value={defaultPermission}
+          onChange={(e) =>
+            props.onDefaultToolPermissionChange?.(
+              e.currentTarget.value as MCPToolPermission,
+            )
+          }
+        >
+          {permissionOptions}
+        </select>
       </fieldset>
     ),
     servers: (
@@ -768,7 +816,11 @@ export function MCPSection(props: {
                                 !row.enabled
                               }
                               onChange={() =>
-                                onToggleTool(row, tool.name, tool.enabled)
+                                updateTool(
+                                  row,
+                                  tool.name,
+                                  tool.enabled ? "disable" : "enable",
+                                )
                               }
                               title={
                                 !row.enabled
@@ -793,6 +845,38 @@ export function MCPSection(props: {
                                 </div>
                               ) : null}
                             </div>
+                            <select
+                              className="settings-input mcp-tool-permission"
+                              aria-label={t("mcp.permission.tool", {
+                                server: row.name,
+                                tool: tool.name,
+                              })}
+                              value={tool.permission ?? ""}
+                              disabled={
+                                !row.digest ||
+                                !row.enabled ||
+                                !!busy[`${row.name}__${tool.name}`]
+                              }
+                              onChange={(e) =>
+                                updateTool(
+                                  row,
+                                  tool.name,
+                                  "permission",
+                                  e.currentTarget.value as
+                                    | MCPToolPermission
+                                    | "",
+                                )
+                              }
+                            >
+                              <option value="">
+                                {t("mcp.permission.inherit", {
+                                  permission: t(
+                                    `mcp.permission.${defaultPermission}`,
+                                  ),
+                                })}
+                              </option>
+                              {permissionOptions}
+                            </select>
                           </li>
                         ))}
                       </ul>

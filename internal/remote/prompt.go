@@ -454,13 +454,21 @@ func answeredHere(res *acp.PermissionResult, err error) bool {
 	return res.Outcome != "cancelled" || strings.TrimSpace(res.OptionID) != ""
 }
 
+// The server sends a permission event only when it needs a human answer.
+// Forced is process-local, so restore that requirement after decoding the
+// event instead of letting a local bypass policy decide for the server.
+func askPermission(ctx context.Context, sender acp.UpdateSender, params acp.PermissionRequestParams) (*acp.PermissionResult, error) {
+	params.Forced = true
+	return sender.RequestPermission(ctx, params)
+}
+
 // onPermission forwards the request to the surface and posts the answer back.
 func (t *turnStream) onPermission(data string) error {
 	var params acp.PermissionRequestParams
 	if err := json.Unmarshal([]byte(data), &params); err != nil {
 		return nil
 	}
-	res, err := t.sender.RequestPermission(t.ctx, params)
+	res, err := askPermission(t.ctx, t.sender, params)
 	answer := permissionAnswer(params.ToolCall.ToolCallID, res, err)
 	path := "/coddy/sessions/" + url.PathEscape(t.sessionID) + "/permission"
 	if perr := t.h.postJSON(t.ctx, path, answer, nil); perr != nil {
@@ -502,7 +510,7 @@ func (t *turnStream) askAside(data string) {
 	t.asksMu.Unlock()
 	go func() {
 		defer cancel()
-		res, err := t.sender.RequestPermission(ctx, params)
+		res, err := askPermission(ctx, t.sender, params)
 		if ctx.Err() != nil || !answeredHere(res, err) {
 			return
 		}

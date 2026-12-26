@@ -27,6 +27,17 @@ Feature: MCP server management
     Then the MCP list shows server "shared" from source "global" as enabled
     And server "shared" exposes the tool "echo" as enabled
 
+  Scenario: Override one tool's permission and restore the default
+    Given a project mcp.json defining the stdio server "demo"
+    And the project MCP server "demo" is approved
+    When I set the permission for "echo" on "demo" to "allow"
+    Then the permission for "echo" on "demo" is "allow"
+    And the permission for "get_token" on "demo" is inherited
+    When I set the permission for "echo" on "demo" to "ask"
+    Then the permission for "echo" on "demo" is "ask"
+    When I set the permission for "echo" on "demo" to ""
+    Then the permission for "echo" on "demo" is inherited
+
   Scenario: Disable a single tool of a server
     Given a project mcp.json defining the stdio server "demo"
     And the project MCP server "demo" is approved

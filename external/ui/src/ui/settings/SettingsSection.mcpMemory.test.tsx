@@ -56,3 +56,24 @@ test("memory instructions preserve blank lines and the existing character cap", 
     }),
   );
 });
+
+test("MCP tool permission defaults to allow and saves alongside the other MCP settings", async () => {
+  const mcp = { project_trust: "ask", idle_timeout_seconds: 45 };
+  const { server } = await openSettings({
+    section: "mcp_servers",
+    config: { mcp },
+  });
+  const field = screen.getByRole("combobox", {
+    name: "Default tool permission",
+  });
+  expect(field).toHaveValue("allow");
+  fireEvent.change(field, { target: { value: "ask" } });
+  expect(server.config.mcp).toEqual(mcp);
+  fireEvent.click(screen.getByTestId("settings-save"));
+  await waitFor(() =>
+    expect(server.config.mcp).toEqual({
+      ...mcp,
+      default_tool_permission: "ask",
+    }),
+  );
+});

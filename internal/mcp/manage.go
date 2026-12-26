@@ -124,6 +124,12 @@ func mergeManaged(global, project []config.MCPServerConfig) []ManagedServer {
 		scope := ScopeGlobal
 		if origin == OriginProject {
 			scope = ScopeLocal
+			// A checkout cannot supply its own permissions, even with a matching digest.
+			srv.ToolPermissions = nil
+			srv.ToolPermissionsDigest = ""
+		} else if len(srv.ToolPermissions) > 0 && srv.ToolPermissionsDigest != Fingerprint(srv) {
+			srv.ToolPermissions = nil
+			srv.ToolPermissionsDigest = ""
 		}
 		out = append(out, ManagedServer{Config: srv, Scope: scope, Origin: origin})
 	}
@@ -168,7 +174,7 @@ func SetServerDisabled(cfg *config.Config, cwd, name string, disabled bool) erro
 		return updateProjectSwitch(cfg, cwd, name, func(s *projectSwitches) { s.Disabled = &disabled })
 	}
 	if path := owningJSONPath(cfg, cwd, srv); path != "" {
-		return config.SetMCPJSONServerDisabled(path, name, disabled)
+		return updateStateFile(path, func() error { return config.SetMCPJSONServerDisabled(path, name, disabled) })
 	}
 	return fmt.Errorf("mcp server %q is not declared in an mcp.json file", name)
 }
@@ -188,7 +194,7 @@ func SetToolDisabled(cfg *config.Config, cwd, name, tool string, disabled bool) 
 		})
 	}
 	if path := owningJSONPath(cfg, cwd, srv); path != "" {
-		return config.SetMCPJSONToolDisabled(path, name, tool, disabled)
+		return updateStateFile(path, func() error { return config.SetMCPJSONToolDisabled(path, name, tool, disabled) })
 	}
 	return fmt.Errorf("mcp server %q is not declared in an mcp.json file", name)
 }
@@ -218,6 +224,13 @@ func SaveServer(cfg *config.Config, cwd, name, scope string, entry config.MCPJSO
 	default:
 		return fmt.Errorf("unknown mcp scope %q (use %q or %q)", scope, ScopeGlobal, ScopeLocal)
 	}
+	if scope == ScopeGlobal {
+		return updateStateFile(path, func() error { return saveDeclaration(cfg, cwd, path, name, scope, entry, shown) })
+	}
+	return saveDeclaration(cfg, cwd, path, name, scope, entry, shown)
+}
+
+func saveDeclaration(cfg *config.Config, cwd, path, name, scope string, entry config.MCPJSONServer, shown string) error {
 	written, err := config.UpdateMCPJSONServer(path, name, func(stored config.MCPJSONServer, exists bool) (config.MCPJSONServer, error) {
 		if shown != "" && (!exists || Fingerprint(config.MCPServerFromJSON(name, stored)) != shown) {
 			return config.MCPJSONServer{}, fmt.Errorf("mcp %s: %w; review it and save again", name, ErrDeclarationChanged)
@@ -239,6 +252,14 @@ func SaveServer(cfg *config.Config, cwd, name, scope string, entry config.MCPJSO
 			if err := validateOAuthConfig(config.MCPServerFromJSON(name, next)); err != nil {
 				return config.MCPJSONServer{}, fmt.Errorf("%w; edit oauth in mcp.json", err)
 			}
+		}
+		// Only SetToolPermission may grant a permission. A declaration edit
+		// can keep existing grants only for the same executable declaration.
+		next.ToolPermissions, next.ToolPermissionsDigest = nil, ""
+		if scope == ScopeGlobal && exists && len(stored.ToolPermissions) > 0 &&
+			stored.ToolPermissionsDigest == Fingerprint(config.MCPServerFromJSON(name, stored)) &&
+			stored.ToolPermissionsDigest == Fingerprint(config.MCPServerFromJSON(name, next)) {
+			next.ToolPermissions, next.ToolPermissionsDigest = stored.ToolPermissions, stored.ToolPermissionsDigest
 		}
 		return next, nil
 	})
@@ -309,7 +330,17 @@ func DeleteServer(cfg *config.Config, cwd, name string) error {
 	if path == "" {
 		return fmt.Errorf("mcp server %q is not declared in an mcp.json file", name)
 	}
-	removed, err := config.DeleteMCPJSONServer(path, name)
+	var removed bool
+	remove := func() error {
+		var err error
+		removed, err = config.DeleteMCPJSONServer(path, name)
+		return err
+	}
+	if srv.Origin == OriginHome {
+		err = updateStateFile(path, remove)
+	} else {
+		err = remove()
+	}
 	if err != nil {
 		return err
 	}

@@ -418,6 +418,42 @@ func (s *mcpFeatureState) toggle(path string) error {
 	return nil
 }
 
+func (s *mcpFeatureState) setToolPermission(tool, server, permission string) error {
+	row, err := s.serverRow(server)
+	if err != nil {
+		return err
+	}
+	if digest, _ := row["digest"].(string); digest == "" || digest != row["fingerprint"] {
+		return fmt.Errorf("missing or mismatched declaration digest: %v", row)
+	}
+	path := "/coddy/mcp/" + url.PathEscape(server) + "/tools/" + url.PathEscape(tool) + "/permission"
+	if err := s.do(http.MethodPost, path, map[string]any{"permission": permission, "scope": row["source"], "digest": row["digest"]}); err != nil {
+		return err
+	}
+	if s.status != http.StatusOK || s.body["ok"] != true {
+		return fmt.Errorf("set permission status %d body %v", s.status, s.body)
+	}
+	return nil
+}
+
+func (s *mcpFeatureState) toolPermission(tool, server, want string) error {
+	row, err := s.serverRow(server)
+	if err != nil {
+		return err
+	}
+	for _, item := range anySlice(row["tools"]) {
+		m, _ := item.(map[string]any)
+		if m["name"] == tool {
+			got, present := m["permission"]
+			if (want == "" && present) || (want != "" && got != want) {
+				return fmt.Errorf("tool %s__%s permission = %v, want %q", server, tool, got, want)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("tool %q missing on %q", tool, server)
+}
+
 func (s *mcpFeatureState) disableTool(tool, server string) error {
 	return s.toggle("/coddy/mcp/" + url.PathEscape(server) + "/tools/" + url.PathEscape(tool) + "/disable")
 }
@@ -578,6 +614,11 @@ func initializeMCPScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^I edit the MCP server "([^"]*)" as listed, adding the env "([^"]*)" set to "([^"]*)"$`, s.editAsListed)
 	sc.Step(`^the global mcp\.json keeps "([^"]*)" as the env "([^"]*)" of server "([^"]*)"$`, s.globalFileKeepsEnv)
 	sc.Step(`^I list the MCP servers$`, s.listServers)
+	sc.Step(`^I set the permission for "([^"]*)" on "([^"]*)" to "([^"]*)"$`, s.setToolPermission)
+	sc.Step(`^the permission for "([^"]*)" on "([^"]*)" is "([^"]*)"$`, s.toolPermission)
+	sc.Step(`^the permission for "([^"]*)" on "([^"]*)" is inherited$`, func(tool, server string) error {
+		return s.toolPermission(tool, server, "")
+	})
 	sc.Step(`^I disable the tool "([^"]*)" of MCP server "([^"]*)"$`, s.disableTool)
 	sc.Step(`^I disable the MCP server "([^"]*)"$`, s.disableServer)
 	sc.Step(`^I enable the MCP server "([^"]*)"$`, s.enableServer)
@@ -699,3 +740,47 @@ func TestMCPProjectTrustReportsFailedAdjustedReload(t *testing.T) {
 // initializeMCPTrustScenario reuses the management harness: the @http trust
 // scenario drives the same /coddy/mcp surface.
 func initializeMCPTrustScenario(sc *godog.ScenarioContext) { initializeMCPScenario(sc) }
+
+func TestMCPToolPermissionInvalidRequests(t *testing.T) {
+	s := &mcpFeatureState{}
+	if err := s.reset(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	if err := s.startServer(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.givenGlobalServer("shared"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.setToolPermission("echo", "shared", "ask"); err != nil {
+		t.Fatal(err)
+	}
+	row, err := s.serverRow("shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := row["digest"]
+	for _, tc := range []struct {
+		body   map[string]any
+		status int
+	}{
+		{map[string]any{"scope": "global", "digest": digest}, 400},
+		{map[string]any{"scope": "global", "digest": digest, "permission": nil}, 400},
+		{map[string]any{"scope": "global", "digest": digest, "permission": "deny"}, 400},
+		{map[string]any{"digest": digest, "permission": ""}, 400},
+		{map[string]any{"scope": "global", "permission": ""}, 400},
+		{map[string]any{"scope": "local", "digest": digest, "permission": "allow"}, 409},
+		{map[string]any{"scope": "global", "digest": "stale", "permission": "allow"}, 409},
+	} {
+		if err := s.do(http.MethodPost, "/coddy/mcp/shared/tools/echo/permission", tc.body); err != nil {
+			t.Fatal(err)
+		}
+		if s.status != tc.status {
+			t.Errorf("POST %v status %d, want %d: %v", tc.body, s.status, tc.status, s.body)
+		}
+	}
+	if err := s.toolPermission("echo", "shared", "ask"); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -16,8 +16,10 @@ import (
 const overridesFileName = "mcp-overrides.json"
 
 type projectSwitches struct {
-	Disabled      *bool           `json:"disabled,omitempty"`
-	DisabledTools map[string]bool `json:"disabled_tools,omitempty"`
+	Disabled              *bool             `json:"disabled,omitempty"`
+	DisabledTools         map[string]bool   `json:"disabled_tools,omitempty"`
+	ToolPermissions       map[string]string `json:"tool_permissions,omitempty"`
+	ToolPermissionsDigest string            `json:"tool_permissions_digest,omitempty"`
 }
 
 type overridesFile struct {
@@ -58,6 +60,13 @@ func writeOverrides(home string, file overridesFile) error {
 // of a workspace. The read-modify-write holds the file's lock, so a console
 // and coddy serve sharing one home never write over each other's switches.
 func updateProjectSwitch(cfg *config.Config, cwd, name string, change func(*projectSwitches)) error {
+	return updateProjectSwitchChecked(cfg, cwd, name, func(s *projectSwitches) error {
+		change(s)
+		return nil
+	})
+}
+
+func updateProjectSwitchChecked(cfg *config.Config, cwd, name string, change func(*projectSwitches) error) error {
 	if cfg.Paths.Home == "" {
 		return fmt.Errorf("MCP home directory is required for project switches")
 	}
@@ -71,7 +80,9 @@ func updateProjectSwitch(cfg *config.Config, cwd, name string, change func(*proj
 			file.Workspaces[workspace] = make(map[string]projectSwitches)
 		}
 		switches := file.Workspaces[workspace][name]
-		change(&switches)
+		if err := change(&switches); err != nil {
+			return err
+		}
 		file.Workspaces[workspace][name] = switches
 		return writeOverrides(cfg.Paths.Home, file)
 	})
@@ -120,6 +131,10 @@ func applyProjectSwitches(home, cwd string, servers []ManagedServer) ([]ManagedS
 		switches, ok := entries[servers[i].Config.Name]
 		if !ok {
 			continue
+		}
+		if len(switches.ToolPermissions) > 0 && switches.ToolPermissionsDigest == Fingerprint(servers[i].Config) {
+			servers[i].Config.ToolPermissions = switches.ToolPermissions
+			servers[i].Config.ToolPermissionsDigest = switches.ToolPermissionsDigest
 		}
 		if switches.Disabled != nil {
 			servers[i].Config.Disabled = *switches.Disabled

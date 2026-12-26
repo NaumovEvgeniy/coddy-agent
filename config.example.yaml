@@ -497,6 +497,9 @@ mcp:
   # allow: start them automatically (only for workspaces you already trust)
   # deny:  never load project-local servers at all
   project_trust: ask
+  # MCP tools without a per-tool override: allow (default) or ask for approval.
+  # This controls calls, not which servers may start.
+  default_tool_permission: allow
   # Every session shares one running copy of a server: a global server is one
   # process for the whole Coddy process (coddy serve, the console and coddy acp
   # start them at once and keep them up), a project server one per workspace.

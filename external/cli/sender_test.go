@@ -7,7 +7,9 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/EvilFreelancer/coddy-agent/internal/acp"
 	"github.com/EvilFreelancer/coddy-agent/internal/config"
@@ -72,4 +74,57 @@ func (noopUpdateSender) RequestPermission(context.Context, acp.PermissionRequest
 }
 func (noopUpdateSender) RequestQuestion(context.Context, acp.QuestionRequestParams) (*acp.QuestionResult, error) {
 	return &acp.QuestionResult{}, nil
+}
+
+func TestForcedMCPPermissionUnderBypass(t *testing.T) {
+	params := acp.PermissionRequestParams{
+		SessionID: "sess_child", Forced: true, EffectivePermissionMode: config.PermModeBypass, SessionPermissionMode: config.PermModeAsk,
+		ToolCall: acp.PermissionToolCall{
+			Name: "issues__close", Title: "Run: issues__close",
+			Content: []acp.ToolCallResultItem{{Type: "content", Content: acp.ContentBlock{Type: "text", Text: "Project: issues__close\nClose an issue\ntoken=***"}}},
+		},
+		Options: []acp.PermissionOption{
+			{OptionID: "allow", Name: "Allow once", Kind: "allow_once"},
+			{OptionID: "allow_always", Name: "Always allow", Kind: "allow_always"},
+			{OptionID: "reject", Name: "Reject", Kind: "reject_once"},
+		},
+	}
+	p := &printSender{}
+	if res, err := p.RequestPermission(t.Context(), params); err != nil || res == nil || res.OptionID != "reject" {
+		t.Fatalf("print without a person returned %+v, %v", res, err)
+	}
+	a := &App{permCh: make(chan permRequest, 1)}
+	done := make(chan *acp.PermissionResult, 1)
+	go func() {
+		res, err := a.Sender().RequestPermission(t.Context(), params)
+		if err != nil {
+			res = nil
+		}
+		done <- res
+	}()
+	select {
+	case res := <-done:
+		t.Fatalf("answered without a person: %+v", res)
+	case req := <-a.permCh:
+		m := newPermissionModal(newTheme("dark"), req.params, nil)
+		text := strings.Join(m.Render(100), "\n")
+		for _, want := range []string{params.ToolCall.Title, "Project: issues__close", "Close an issue", "token=***", "Allow once", "Always allow", "Reject"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("missing %q in %s", want, text)
+			}
+		}
+		m.OnDone = func(res *acp.PermissionResult) { req.reply <- res }
+		m.HandleInput([]byte(keyDown))
+		m.HandleInput([]byte(keyEnter))
+	case <-time.After(3 * time.Second):
+		t.Fatal("modal did not open")
+	}
+	select {
+	case got := <-done:
+		if got == nil || got.OptionID != "allow_always" || got.Outcome != "selected" {
+			t.Fatalf("modal returned %+v", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no modal answer")
+	}
 }

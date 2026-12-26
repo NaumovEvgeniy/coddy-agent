@@ -160,9 +160,8 @@ func (s *Server) RequestDetachedPermission(ctx context.Context, req agent.Detach
 	if childID == "" || toolCallID == "" {
 		return nil, nil
 	}
-	// The child's own effective mode decides the short-circuit, exactly as it
-	// does on the live path: a child narrowed to bypass is not asked at all.
-	if strings.TrimSpace(req.Params.EffectivePermissionMode) == config.PermModeBypass {
+	// A forced prompt needs a person even when the child runs in bypass.
+	if !req.Params.Forced && strings.TrimSpace(req.Params.EffectivePermissionMode) == config.PermModeBypass {
 		return &acp.PermissionResult{Outcome: "allow", OptionID: "allow"}, nil
 	}
 

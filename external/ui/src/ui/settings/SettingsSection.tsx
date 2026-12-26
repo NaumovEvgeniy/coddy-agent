@@ -978,13 +978,19 @@ function BuiltinSettingsSection(props: {
     );
   }
 
-  // Only the idle timeout goes through Save all. Server and trust changes
-  // take effect immediately through /coddy/mcp*.
+  // The timeout and default permission go through Save all. Changes to
+  // individual tools, servers and trust take effect through /coddy/mcp*.
   if (section.kind === "mcp") {
     const mcp = asObject(doc.mcp);
     return (
       <MCPSection
         {...(activeSessionId ? { activeSessionId } : {})}
+        defaultToolPermission={
+          mcp.default_tool_permission === "ask" ? "ask" : "allow"
+        }
+        onDefaultToolPermissionChange={(permission) =>
+          setKey("mcp", { ...mcp, default_tool_permission: permission })
+        }
         idleTimeout={mcp.idle_timeout_seconds}
         onIdleTimeoutChange={(seconds) =>
           setKey("mcp", { ...mcp, idle_timeout_seconds: seconds })

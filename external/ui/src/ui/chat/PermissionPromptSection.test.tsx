@@ -235,3 +235,29 @@ test("a no-argument tool asks for approval without claiming it is already runnin
   expect(card).not.toHaveTextContent("Running");
   expect(card).not.toHaveTextContent("Done");
 });
+
+test.each(['Arguments: {"command":"<masked>","token":"***"}', ""])(
+  "MCP permission shows only the masked literal prompt: %s",
+  (text) => {
+    const { container } = render(
+      <PermissionPromptSection
+        itemId="mcp"
+        payload={{
+          ...payload,
+          toolCall: {
+            toolCallId: "m",
+            title: "Run: files__write",
+            content: [{ content: { text } }],
+          },
+        }}
+        toolCall={{ title: "files__write", argsText: '{"token":"secret"}' }}
+        onResolved={() => {}}
+      />,
+    );
+    expect(container).not.toHaveTextContent("secret");
+    if (text) expect(container.querySelector("pre")?.textContent).toBe(text);
+    for (const name of ["Allow", "Allow always", "Reject"])
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+    expect(container).not.toHaveTextContent(/session/i);
+  },
+);

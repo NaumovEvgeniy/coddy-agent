@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -13,15 +14,17 @@ import (
 // <home>/mcp.json or project <cwd>/.coddy/mcp.json). Env and Headers are JSON
 // objects (name -> value), unlike the YAML list form.
 type MCPJSONServer struct {
-	Type          string            `json:"type,omitempty"`
-	Command       string            `json:"command,omitempty"`
-	Args          []string          `json:"args,omitempty"`
-	Env           map[string]string `json:"env,omitempty"`
-	URL           string            `json:"url,omitempty"`
-	Headers       map[string]string `json:"headers,omitempty"`
-	OAuth         *MCPOAuthConfig   `json:"oauth,omitempty"`
-	Disabled      bool              `json:"disabled,omitempty"`
-	DisabledTools []string          `json:"disabledTools,omitempty"`
+	Type                  string            `json:"type,omitempty"`
+	Command               string            `json:"command,omitempty"`
+	Args                  []string          `json:"args,omitempty"`
+	Env                   map[string]string `json:"env,omitempty"`
+	URL                   string            `json:"url,omitempty"`
+	Headers               map[string]string `json:"headers,omitempty"`
+	OAuth                 *MCPOAuthConfig   `json:"oauth,omitempty"`
+	Disabled              bool              `json:"disabled,omitempty"`
+	DisabledTools         []string          `json:"disabledTools,omitempty"`
+	ToolPermissions       map[string]string `json:"toolPermissions,omitempty"`
+	ToolPermissionsDigest string            `json:"toolPermissionsDigest,omitempty"`
 }
 
 // mcpJSONFile mirrors the Cursor mcp.json layout: a single "mcpServers"
@@ -162,14 +165,16 @@ func mcpVariable(ref string) (name, fallback string, hasFallback bool) {
 
 func mcpJSONServerToConfig(name string, e MCPJSONServer) MCPServerConfig {
 	srv := MCPServerConfig{
-		Type:          e.Type,
-		Name:          name,
-		Command:       e.Command,
-		Args:          append([]string(nil), e.Args...),
-		URL:           e.URL,
-		OAuth:         e.OAuth,
-		Disabled:      e.Disabled,
-		DisabledTools: append([]string(nil), e.DisabledTools...),
+		Type:                  e.Type,
+		Name:                  name,
+		Command:               e.Command,
+		Args:                  append([]string(nil), e.Args...),
+		URL:                   e.URL,
+		OAuth:                 e.OAuth,
+		Disabled:              e.Disabled,
+		DisabledTools:         append([]string(nil), e.DisabledTools...),
+		ToolPermissions:       maps.Clone(e.ToolPermissions),
+		ToolPermissionsDigest: e.ToolPermissionsDigest,
 	}
 	// Cursor url-only entries carry no explicit type; surface them as http so
 	// the connector picks the streamable HTTP transport (with its legacy-SSE
@@ -200,13 +205,15 @@ func MCPServerFromJSON(name string, e MCPJSONServer) MCPServerConfig {
 // the entry's key and is left out.
 func MCPJSONFromServer(srv MCPServerConfig) MCPJSONServer {
 	e := MCPJSONServer{
-		Type:          strings.TrimSpace(srv.Type),
-		Command:       srv.Command,
-		Args:          append([]string(nil), srv.Args...),
-		URL:           srv.URL,
-		OAuth:         srv.OAuth,
-		Disabled:      srv.Disabled,
-		DisabledTools: append([]string(nil), srv.DisabledTools...),
+		Type:                  strings.TrimSpace(srv.Type),
+		Command:               srv.Command,
+		Args:                  append([]string(nil), srv.Args...),
+		URL:                   srv.URL,
+		OAuth:                 srv.OAuth,
+		Disabled:              srv.Disabled,
+		DisabledTools:         append([]string(nil), srv.DisabledTools...),
+		ToolPermissions:       maps.Clone(srv.ToolPermissions),
+		ToolPermissionsDigest: srv.ToolPermissionsDigest,
 	}
 	if len(srv.Env) > 0 {
 		e.Env = make(map[string]string, len(srv.Env))

@@ -234,7 +234,7 @@ func (b *Bot) SetPromptSurfaces(p PromptSurfaces) {
 // background subagent whose parent session is a conversation of this bot is
 // asked about in that chat. Any other session is not the bot's to show.
 func (b *Bot) RequestDetachedPermission(ctx context.Context, req agent.DetachedPermissionRequest) (*acp.PermissionResult, error) {
-	if strings.TrimSpace(req.Params.EffectivePermissionMode) == config.PermModeBypass {
+	if !req.Params.Forced && strings.TrimSpace(req.Params.EffectivePermissionMode) == config.PermModeBypass {
 		return &acp.PermissionResult{Outcome: "allow", OptionID: "allow"}, nil
 	}
 	api := b.connectedAPI()

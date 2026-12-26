@@ -1135,9 +1135,12 @@ type BackgroundWakeTask struct {
 
 // PermissionRequestParams are the parameters for session/request_permission.
 type PermissionRequestParams struct {
-	SessionID string             `json:"sessionId"`
-	ToolCall  PermissionToolCall `json:"toolCall"`
-	Options   []PermissionOption `json:"options"`
+	// MCPBinding travels only to the session store. A delayed answer is bound
+	// to the declaration and arguments the operator was shown.
+	MCPBinding string             `json:"-"`
+	SessionID  string             `json:"sessionId"`
+	ToolCall   PermissionToolCall `json:"toolCall"`
+	Options    []PermissionOption `json:"options"`
 
 	// EffectivePermissionMode is the permission mode of the agent that asks,
 	// for in-process senders only (never serialised). A subagent's request is

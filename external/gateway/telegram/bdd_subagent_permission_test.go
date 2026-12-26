@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,12 +124,44 @@ func (w *subagentPermissionWorld) liveSubagentAsks(name, command string) error {
 }
 
 func (w *subagentPermissionWorld) backgroundSubagentAsks(name, command string) error {
+	return w.askDetached(name, permissionParams("sess_child_"+name, name, command))
+}
+
+const maskedMCPBody = "Project: issues__close\nClose an issue\nArguments: {\"token\":\"***\"}"
+
+func (w *subagentPermissionWorld) backgroundMCPAsk(tool string) error {
+	params := permissionParams("sess_child_writer", "writer", tool)
+	params.Forced = true
+	params.SessionPermissionMode = config.PermModeAsk
+	params.EffectivePermissionMode = config.PermModeBypass
+	params.ToolCall.Name = tool
+	params.ToolCall.Content = []acp.ToolCallResultItem{{Type: "content", Content: acp.ContentBlock{Type: "text", Text: maskedMCPBody}}}
+	params.Options = []acp.PermissionOption{
+		{OptionID: "allow", Name: "Allow once", Kind: "allow_once"},
+		{OptionID: "allow_always", Name: "Always allow", Kind: "allow_always"},
+		{OptionID: "reject", Name: "Reject", Kind: "reject_once"},
+	}
+	return w.askDetached("writer", params)
+}
+
+func (w *subagentPermissionWorld) maskedMCPShown() error {
+	m, err := w.promptMessage()
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(m.Text, "Run: issues__close") || !strings.Contains(m.Text, maskedMCPBody) {
+		return fmt.Errorf("MCP request missing tool or masked arguments: %q", m.Text)
+	}
+	return w.checkRequest("writer", "Allow once", "Always allow", "Reject")
+}
+
+func (w *subagentPermissionWorld) askDetached(name string, params acp.PermissionRequestParams) error {
 	req := agent.DetachedPermissionRequest{
 		ParentSessionID: w.sessionID,
 		ChildSessionID:  "sess_child_" + name,
 		TaskID:          "bg_1",
 		AgentName:       name,
-		Params:          permissionParams("sess_child_"+name, name, command),
+		Params:          params,
 	}
 	go func() {
 		res, err := w.bot.RequestDetachedPermission(context.Background(), req)
@@ -162,6 +195,10 @@ func (w *subagentPermissionWorld) promptMessage() (tgfake.MessageView, error) {
 }
 
 func (w *subagentPermissionWorld) chatShowsRequest(name, first, second string) error {
+	return w.checkRequest(name, first, second)
+}
+
+func (w *subagentPermissionWorld) checkRequest(name string, want ...string) error {
 	m, err := w.promptMessage()
 	if err != nil {
 		return err
@@ -178,8 +215,8 @@ func (w *subagentPermissionWorld) chatShowsRequest(name, first, second string) e
 			labels = append(labels, btn.Text)
 		}
 	}
-	if strings.Join(labels, ",") != first+","+second {
-		return fmt.Errorf("buttons %v, want %q and %q", labels, first, second)
+	if !slices.Equal(labels, want) {
+		return fmt.Errorf("buttons %v, want %v", labels, want)
 	}
 	return nil
 }
@@ -268,6 +305,8 @@ func initializeSubagentPermissionScenario(sc *godog.ScenarioContext) {
 	sc.Given(`^a telegram chat whose agent is running a turn$`, w.chatWithSession)
 	sc.Given(`^a telegram chat with a session$`, w.chatWithSession)
 	sc.Given(`^a telegram group with individual sessions$`, w.groupWithSession)
+	sc.When(`^a background subagent in bypass asks for the MCP tool "([^"]*)"$`, w.backgroundMCPAsk)
+	sc.Then(`^the chat shows the masked MCP request with its three choices$`, w.maskedMCPShown)
 	sc.When(`^another group member taps "([^"]*)"$`, w.foreignUserTaps)
 	sc.Then(`^the owner's permission buttons remain available$`, w.ownerKeepsButtons)
 	sc.When(`^a subagent "([^"]*)" of that turn asks to run "([^"]*)"$`, w.liveSubagentAsks)

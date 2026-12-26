@@ -300,7 +300,7 @@ func TestCallMCPToolDisabledGuard(t *testing.T) {
 	}
 	st.AddSessionMCPClient(mcp.NewStaticClient("srv", []mcp.ToolInfo{{Name: "echo"}}))
 	ag := NewAgent(&config.Config{}, st, resumePermissionSender{}, nil)
-	if _, err := ag.callMCPTool(context.Background(), "srv", "echo", "{}"); err == nil {
+	if _, err := ag.callMCPTool(context.Background(), &mcpCall{client: st.GetMCPClients()[0], tool: "echo", cwd: st.CWD}, "{}"); err == nil {
 		t.Fatal("disabled MCP tool must be rejected at dispatch")
 	}
 }

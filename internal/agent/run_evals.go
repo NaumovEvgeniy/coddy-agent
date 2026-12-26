@@ -239,6 +239,11 @@ func (d *evalDispatch) call(ctx context.Context, req evalscript.Request) (json.R
 	if err := a.checkReadOnlyHTTP(d.mode, tc, &env); err != nil {
 		return nil, err
 	}
+	if client != nil && !req.Resource {
+		if err := a.checkEvalMCP(client, tool); err != nil {
+			return nil, err
+		}
+	}
 	decision := a.toolPermission(ctx, tc, &env, d.mode, pre, false)
 	if decision.blocked != "" {
 		return nil, fmt.Errorf("%s blocked by hook: %s", name, decision.blocked)
@@ -380,6 +385,10 @@ func (d *evalDispatch) invokeMCP(ctx context.Context, tc llm.ToolCall, client *m
 	if resource {
 		text, err := client.EvalResource(ctx, tool, tc.InputJSON)
 		return text, nil, err
+	}
+	// A hook or settings change may have moved the policy since resolve.
+	if err := d.agent.checkEvalMCP(client, tool); err != nil {
+		return "", nil, err
 	}
 	result, err := client.CallEvalToolResult(ctx, tool, tc.InputJSON)
 	if err != nil {

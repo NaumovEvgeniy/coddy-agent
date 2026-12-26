@@ -188,7 +188,7 @@ func (h *Handler) offerDetachedPrompt(key string, p *detachedPrompt) {
 	go func() {
 		defer h.detachedWG.Done()
 		defer cancel()
-		res, err := sender.RequestPermission(ctx, p.params)
+		res, err := askPermission(ctx, sender, p.params)
 		if ctx.Err() != nil {
 			return
 		}

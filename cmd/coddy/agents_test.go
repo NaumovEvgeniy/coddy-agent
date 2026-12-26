@@ -190,3 +190,14 @@ func TestServerRefHonoursTheStampedEffectiveMode(t *testing.T) {
 		t.Fatalf("stamped ask without a client = %#v, want a denial", got)
 	}
 }
+
+func TestServerRefForcedMCPWithoutEditor(t *testing.T) {
+	var srv *acp.Server
+	cfg := &config.Config{}
+	cfg.Tools.PermissionMode = config.PermModeBypass
+	ref := &serverRef{p: &srv, cfg: cfg}
+	got, err := ref.RequestPermission(t.Context(), acp.PermissionRequestParams{Forced: true, EffectivePermissionMode: config.PermModeBypass, ToolCall: acp.PermissionToolCall{Name: "issues__close"}})
+	if err != nil || got == nil || got.OptionID != "reject" {
+		t.Fatalf("no editor: %+v, %v", got, err)
+	}
+}

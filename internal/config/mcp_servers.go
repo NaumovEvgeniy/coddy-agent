@@ -24,6 +24,9 @@ type MCPServerConfig struct {
 	Disabled bool `yaml:"disabled"`
 	// DisabledTools hides individual tools of this server from the agent.
 	DisabledTools []string `yaml:"disabled_tools"`
+	// Tool permissions are operator switches, not part of the executable declaration.
+	ToolPermissions       map[string]string `json:"-" yaml:"-"`
+	ToolPermissionsDigest string            `json:"-" yaml:"-"`
 }
 
 // EnvVarConfig is a name-value environment variable.

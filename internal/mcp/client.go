@@ -176,6 +176,7 @@ type Client struct {
 	// A reconcile compares it to the declaration on disk, so a configured
 	// server whose command was edited is started again.
 	declared string
+	origin   string
 	// poolKey is the PoolKey a lease was taken under, empty for a client
 	// that owns its connection.
 	poolKey string
@@ -279,6 +280,15 @@ func (c *Client) Name() string {
 // was started from, or "" for one no trust gate started.
 func (c *Client) Declared() string {
 	return c.declared
+}
+
+// PermissionIdentity identifies the configured declaration behind this handle.
+// An ACP lease has no persistent permissions, even on a shared connection.
+func (c *Client) PermissionIdentity() (origin, digest string) {
+	if c.origin == OriginHome || c.origin == OriginProject {
+		return c.origin, c.declared
+	}
+	return "", ""
 }
 
 // PoolKey returns the PoolKey a pool lease was taken under - what the server

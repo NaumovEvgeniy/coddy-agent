@@ -1981,6 +1981,13 @@ export const messagesEn: Record<string, string> = {
     "The entry changed in its file since this editor opened. Cancel and open it again to see what it holds now.",
   "mcp.error.load": "Could not load the MCP servers: {message}",
   "mcp.error.request": "MCP request failed: {message}",
+  "mcp.permission.label": "Default tool permission",
+  "mcp.permission.description":
+    "Ask requires approval before an MCP tool runs, even in bypass mode. Save all sections to apply the default. Changes to individual tools save immediately.",
+  "mcp.permission.allow": "Allow",
+  "mcp.permission.ask": "Ask",
+  "mcp.permission.inherit": "Inherit ({permission})",
+  "mcp.permission.tool": "Permission for {server}__{tool}",
   "mcp.idleTimeout.label": "Idle timeout (seconds)",
   "mcp.idleTimeout.description":
     "How long to keep an MCP server running after the last session releases it. Leave blank for 300 seconds or enter 0 to stop it immediately. Click Save all sections to apply.",
@@ -2739,6 +2746,7 @@ export const messagesEn: Record<string, string> = {
   "prompts.optionsAriaLabel": "Options {index}",
   "prompts.otherPlaceholder": "Other…",
   "prompts.otherAriaLabel": "Other, type your answer",
+  "prompts.allowOnce": "Allow once",
   "prompts.allow": "Allow",
   "prompts.allowAlways": "Allow always",
   "prompts.allowSessionBypass": "Bypass for this session",

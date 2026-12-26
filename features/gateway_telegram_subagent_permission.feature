@@ -32,3 +32,10 @@ Feature: A subagent asks for permission in the Telegram chat
     Then the owner's permission buttons remain available
     When the user taps "Allow"
     Then the subagent is answered "allow"
+
+  Scenario: A forced MCP request still waits for the admin under bypass
+    Given a telegram chat with a session
+    When a background subagent in bypass asks for the MCP tool "issues__close"
+    Then the chat shows the masked MCP request with its three choices
+    When the user taps "Always allow"
+    Then the subagent is answered "allow_always"

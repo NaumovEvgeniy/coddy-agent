@@ -274,6 +274,9 @@ func (s *Sender) RequestPermission(ctx context.Context, params acp.PermissionReq
 	if permission.ChatApproves(params) {
 		return &acp.PermissionResult{Outcome: "allow", OptionID: "allow"}, nil
 	}
+	if s.b == nil || s.c == nil {
+		return &acp.PermissionResult{Outcome: "cancelled", OptionID: "reject"}, nil
+	}
 	res, err := s.b.permissions().ask(ctx, s.b, s.c, s.target, params.SessionID, params)
 	if err != nil {
 		s.b.log.Warn("pachca: permission request not delivered", "err", err, "target", s.target.EntityID)

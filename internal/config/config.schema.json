@@ -692,6 +692,15 @@
             "deny"
           ]
         },
+        "default_tool_permission": {
+          "type": "string",
+          "description": "For MCP tools without an override, \"allow\" permits calls without an MCP prompt and \"ask\" requests approval. This setting does not change which servers may start.",
+          "default": "allow",
+          "enum": [
+            "allow",
+            "ask"
+          ]
+        },
         "idle_timeout_seconds": {
           "type": [
             "integer",

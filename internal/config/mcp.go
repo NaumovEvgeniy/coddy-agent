@@ -23,6 +23,12 @@ const (
 	ProjectTrustDeny = "deny"
 )
 
+// Default permissions for MCP tools without a per-tool override.
+const (
+	MCPToolPermissionAllow = "allow"
+	MCPToolPermissionAsk   = "ask"
+)
+
 // MCPDefaultIdleTimeoutSeconds is how long an MCP server no session holds
 // keeps running before it is stopped, when mcp.idle_timeout_seconds is not set.
 const MCPDefaultIdleTimeoutSeconds = 300
@@ -67,6 +73,8 @@ type MCP struct {
 	// ProjectTrust is the trust policy for <cwd>/.coddy/mcp.json:
 	// ask (default), allow, or deny.
 	ProjectTrust string `yaml:"project_trust"`
+	// DefaultToolPermission controls calls, independently of server trust.
+	DefaultToolPermission string `yaml:"default_tool_permission,omitempty"`
 	// IdleTimeoutSeconds is how long an MCP server that no session holds any
 	// more keeps running before Coddy stops it: a project server once the
 	// last session of its workspace let it go, an ACP client's server once
@@ -97,11 +105,28 @@ func (c MCP) ResolvedProjectTrust() string {
 	}
 }
 
-// Validate normalises ProjectTrust and rejects unknown values and a negative
-// idle timeout.
+// ResolvedDefaultToolPermission preserves the existing allow policy when
+// the setting is absent. Unknown values in an unvalidated config never grant access.
+func (c MCP) ResolvedDefaultToolPermission() string {
+	switch strings.ToLower(strings.TrimSpace(c.DefaultToolPermission)) {
+	case "", MCPToolPermissionAllow:
+		return MCPToolPermissionAllow
+	default:
+		return MCPToolPermissionAsk
+	}
+}
+
+// Validate normalises the policies and rejects unknown values and negative timeouts.
 func (c *MCP) Validate() error {
 	if c.IdleTimeoutSeconds != nil && *c.IdleTimeoutSeconds < 0 {
 		return fmt.Errorf("idle_timeout_seconds: must be 0 or more, got %d", *c.IdleTimeoutSeconds)
+	}
+	switch permission := strings.ToLower(strings.TrimSpace(c.DefaultToolPermission)); permission {
+	case "", MCPToolPermissionAllow, MCPToolPermissionAsk:
+		c.DefaultToolPermission = permission
+	default:
+		return fmt.Errorf("default_tool_permission: unknown value %q (use %q or %q)",
+			c.DefaultToolPermission, MCPToolPermissionAllow, MCPToolPermissionAsk)
 	}
 	v := strings.ToLower(strings.TrimSpace(c.ProjectTrust))
 	if v == "" {

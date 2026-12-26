@@ -332,7 +332,7 @@ export function deriveSettingsSections(
       schemaKey: key,
     });
     // The MCP tab follows Tools. It combines the API-managed servers and
-    // trust policy with the config document's idle timeout.
+    // trust policy with the config document's timeout and tool permission.
     if (key === "tools") {
       out.push({
         id: MCP_SECTION_ID,
@@ -427,6 +427,10 @@ export const SETTINGS_TEXTS = {
   mcpIdleTimeout: {
     label: "mcp.idleTimeout.label",
     desc: "mcp.idleTimeout.description",
+  },
+  mcpDefaultToolPermission: {
+    label: "mcp.permission.label",
+    desc: "mcp.permission.description",
   },
   mcpServers: {
     label: "mcp.servers.legend",

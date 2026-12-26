@@ -117,6 +117,7 @@ func (g *TrustGate) Connect(ctx context.Context, srv ManagedServer, workspace st
 		return nil, err
 	}
 	client.declared = Fingerprint(srv.Config)
+	client.origin = srv.Origin
 	return client, nil
 }
 

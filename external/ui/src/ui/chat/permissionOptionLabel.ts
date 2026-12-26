@@ -20,7 +20,9 @@ import type { CoddyPermissionOption } from "./permissionTypes";
 export function permissionOptionLabel(opt: CoddyPermissionOption): string {
   switch (opt.optionId) {
     case "allow":
-      return t("prompts.allow");
+      return opt.name === "Allow once"
+        ? t("prompts.allowOnce")
+        : t("prompts.allow");
     case "allow_always":
       return t("prompts.allowAlways");
     case "reject":

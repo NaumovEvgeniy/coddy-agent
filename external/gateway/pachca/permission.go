@@ -182,7 +182,7 @@ func (b *Bot) answerPermissionClick(_ context.Context, _ *Client, p buttonPayloa
 // background subagent whose parent session is a conversation of this bot is
 // asked about in that chat.
 func (b *Bot) RequestDetachedPermission(ctx context.Context, req agent.DetachedPermissionRequest) (*acp.PermissionResult, error) {
-	if strings.TrimSpace(req.Params.EffectivePermissionMode) == config.PermModeBypass {
+	if !req.Params.Forced && strings.TrimSpace(req.Params.EffectivePermissionMode) == config.PermModeBypass {
 		return &acp.PermissionResult{Outcome: "allow", OptionID: "allow"}, nil
 	}
 	c := b.connectedClient()

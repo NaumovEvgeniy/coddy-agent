@@ -178,6 +178,7 @@ MCP settings that are not tied to a single server entry.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `mcp.project_trust` | string, one of `ask`, `allow`, `deny` | ask | Trust policy for the project-local <cwd>/.coddy/mcp.json, which travels with the checkout: "ask" keeps its servers cold until the operator approves that exact declaration for that workspace; "allow" starts them automatically (trusted workspaces only); "deny" never loads them. |
+| `mcp.default_tool_permission` | string, one of `allow`, `ask` | allow | For MCP tools without an override, "allow" permits calls without an MCP prompt and "ask" requests approval. This setting does not change which servers may start. |
 | `mcp.idle_timeout_seconds` | integer or null | 300 | Seconds an MCP server that no session holds any more keeps running before Coddy stops it: a project server once the last session of its workspace let it go, a server an ACP client sent once the last session that sent it closed. A session that takes the server in the meantime finds it running. The global servers that coddy serve, the console and coddy acp start with the process are not affected, and a server switched off, no longer approved, removed or declared differently stops at once. 0 stops a server as soon as the last session lets it go. |
 
 ### `tools`
@@ -737,6 +738,8 @@ Rules discovery (`config.Rules`, `internal/config/rules.go`), from the workspace
 ### `mcp`
 
 MCP settings that are not tied to a single server entry (`config.MCP`, `internal/config/mcp.go`).
+
+`mcp.default_tool_permission` applies to MCP tools without a rule of their own. `allow` (the default) skips the MCP prompt. `ask` requires approval even in `bypass` mode. Neither changes `mcp.project_trust` ([MCP permissions](../features/mcp.md#permission-model)).
 
 The servers themselves are not declared in `config.yaml`. They live in two Cursor-compatible
 files, a single `mcpServers` object keyed by server name (`env` and `headers` are JSON

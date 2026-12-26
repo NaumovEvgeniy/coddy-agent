@@ -359,6 +359,7 @@ func (p *Pool) acquireOnce(ctx context.Context, srv ManagedServer, workspace str
 		name:     srv.Config.Name,
 		conn:     e.conn,
 		declared: Fingerprint(srv.Config),
+		origin:   srv.Origin,
 		poolKey:  e.key,
 		release:  func() { p.release(e) },
 	}, false, nil

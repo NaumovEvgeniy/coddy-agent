@@ -123,7 +123,7 @@
 }
 
 .mcp-discovery-box .settings-input {
-  max-width: 420px;
+  max-width: min(420px, 100%);
 }
 
 .mcp-trust-note {
@@ -327,6 +327,7 @@
 
 .mcp-tool-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 5px 0;
@@ -341,8 +342,15 @@
   opacity: 0.5;
 }
 
+.mcp-tool-row > .mcp-tool-permission {
+  width: auto;
+  max-width: 100%;
+  margin-left: auto;
+}
+
 .mcp-tool-text {
-  flex: 1 1 auto;
+  flex: 1 1 10rem;
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 

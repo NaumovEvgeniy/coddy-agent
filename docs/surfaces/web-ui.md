@@ -1515,7 +1515,8 @@ The inline approval gate is implemented by **PermissionPromptSection** and **Per
 - Actions use the server-provided labels unchanged (**Allow**, **Allow always**, optional **Always allow `<program>`**, **Reject**). The options list is rendered from the SSE payload, so a fourth button needs no client change beyond layout.
 - While the session asks, the server adds the session switches before **Reject**: **Bypass for this session** (**`allow_session_bypass`**, drawn in red, **`permission-prompt-btn--session-bypass`**) and, for a file write, **Allow edits for this session** (**`allow_session_accept_edits`**, **`permission-prompt-btn--session-edits`**). Either approves the call and switches the session, and the permission chip follows from the settings event ([Session settings](../features/session-settings.md#switching-from-the-permission-dialog)).
 - The program-wide option only reaches the client for **run_command** on a single plain invocation. Its label already names the exact grant (**`curl`**, **`git status`**), so the card must render it verbatim rather than re-deriving a program name.
-- Match the prompt to its **tool_call** by **toolCallId** and prefer that row’s **argsText**; fall back to **Arguments:** content in the permission payload.
+- For an [MCP call](../features/mcp.md#permission-model), the card shows only the masked prompt text. It offers no session switches. **Allow always** saves the tool rule across sessions.
+- For other calls, match the prompt to its **tool_call** by **toolCallId** and prefer that row’s **argsText**; fall back to **Arguments:** content in the permission payload.
 - A turn the server woke on its own asks here too. Its prompt arrives on the composer relay the tab follows, is persisted as the session's pending prompt (so a reload restores it like any other), and the first answer from any client - this tab, another one, a console following the turn - settles it.
 - **apply_patch** and **edit** render old/new line gutters and theme-aware added/deleted/context rows. Other filesystem mutation tools and **run_command** use compact structured previews rather than JSON.
 - The collapsed preview is measured after layout. Show **More…** only when **scrollHeight > clientHeight**; keep the viewport bounded, switch it to internal vertical scrolling, and change the button to **Less**. Returning to the collapsed state restores clipping and re-measures overflow. The shared button is left-aligned; on phones it has a **36px** minimum height.
@@ -2297,6 +2298,7 @@ File API
   instead of a few letters beside four 40px buttons.
 - **MCP discovery** saves `mcp.project_trust` immediately through `POST /coddy/mcp/project-trust`.
 - **Idle timeout (seconds)** (`mcp.idle_timeout_seconds`) sets how long an MCP server stays up after the last session releases it. Enter `0` to stop it immediately or clear the field to restore the 300-second default. Click **Save all sections**.
+- For **Default tool permission** (`mcp.default_tool_permission`), choose **Allow** (the initial value) or **Ask**, then click **Save all sections**.
 - Workspace trust for project-local rows (`gated: true`): a shield button
   (`mcp-trust-{name}`) posts `POST /coddy/mcp/{name}/trust|untrust`, an approval
   carrying the row's `fingerprint` so a declaration the checkout rewrote since the
@@ -2324,6 +2326,7 @@ File API
 - Expanding a row lists tools with per-tool switches
   (`POST /coddy/mcp/{name}/tools/{tool}/enable|disable`); tool switches are
   locked while the server is disabled.
+- For each tool, choose **Ask**, **Allow** or **Inherit** (the default appears in parentheses). The choice saves immediately through `POST /coddy/mcp/{name}/tools/{tool}/permission` without changing the tool switch.
 - Every row is editable, both scopes. Delete calls `DELETE /coddy/mcp/{name}`, Edit
   opens the JSON editor card inline with the scope pinned to the owning file.
 - The list carries no env or header value, only `<redacted>` in its place, so the

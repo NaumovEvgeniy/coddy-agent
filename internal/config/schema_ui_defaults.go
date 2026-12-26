@@ -65,7 +65,11 @@ func SchemaExampleConfigJSON() *ConfigJSON {
 		Skills: SkillsJSON{
 			Dirs: []string{},
 		},
-		MCP: MCPJSON{ProjectTrust: ProjectTrustAsk, IdleTimeoutSeconds: intPtr(MCPDefaultIdleTimeoutSeconds)},
+		MCP: MCPJSON{
+			ProjectTrust:          ProjectTrustAsk,
+			DefaultToolPermission: MCPToolPermissionAllow,
+			IdleTimeoutSeconds:    intPtr(MCPDefaultIdleTimeoutSeconds),
+		},
 		Tools: ToolsJSON{
 			Background: ToolBackgroundJSON{
 				Enabled:               boolPtr(true),

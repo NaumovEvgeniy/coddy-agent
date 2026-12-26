@@ -134,7 +134,12 @@ type permissionArbiter struct {
 // and drops the "always" ones: a run of a child is one turn, and a resumed run
 // starts without the grants of the earlier one, so a standing grant could not
 // outlive the call it was given for and would only mislead.
-func relayedPermissionOptions(opts []acp.PermissionOption) []acp.PermissionOption {
+func relayedPermissionOptions(params acp.PermissionRequestParams) []acp.PermissionOption {
+	opts := params.Options
+	// MCP choices are stored on the server, not in the child's session.
+	if params.MCPBinding != "" {
+		return opts
+	}
 	out := make([]acp.PermissionOption, 0, len(opts))
 	for _, o := range opts {
 		if strings.HasPrefix(strings.TrimSpace(o.OptionID), "allow_always") || strings.HasPrefix(strings.TrimSpace(o.Kind), "allow_always") {
@@ -290,10 +295,7 @@ func (r *permissionRelay) Request(ctx context.Context, params acp.PermissionRequ
 	// grandchild's prompt crosses two relays, and the intermediate child must
 	// not re-widen a narrower stamp on its way to the parent-facing sender.
 	params.EffectivePermissionMode = r.forwardedPermissionMode(params)
-	// A child runs one turn and is retired, so an "always" answer could only
-	// ever cover that one run; the parent-facing modal offers the honest
-	// choices, allow once or reject.
-	params.Options = relayedPermissionOptions(params.Options)
+	params.Options = relayedPermissionOptions(params)
 	params.ToolCall.Title = relayedPermissionTitle(r.agentName, params.ToolCall.Title)
 
 	reqCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -364,7 +366,7 @@ func (r *permissionRelay) requestDetached(ctx context.Context, params acp.Permis
 	}
 	params.SessionID = r.childSessionID
 	params.EffectivePermissionMode = r.forwardedPermissionMode(params)
-	params.Options = relayedPermissionOptions(params.Options)
+	params.Options = relayedPermissionOptions(params)
 	params.ToolCall.Title = relayedPermissionTitle(r.agentName, params.ToolCall.Title)
 
 	// The wait ends with the run: the pool's timeout, an explicit stop and

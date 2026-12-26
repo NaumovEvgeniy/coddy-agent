@@ -215,13 +215,14 @@ type UIJSON struct {
 	Enabled *bool `json:"enable,omitempty"`
 }
 
-// ToolsJSON mirrors Tools for JSON APIs.
 // MCPJSON mirrors MCP for JSON APIs.
 type MCPJSON struct {
-	ProjectTrust       string `json:"project_trust,omitempty"`
-	IdleTimeoutSeconds *int   `json:"idle_timeout_seconds,omitempty"`
+	ProjectTrust          string `json:"project_trust,omitempty"`
+	DefaultToolPermission string `json:"default_tool_permission,omitempty"`
+	IdleTimeoutSeconds    *int   `json:"idle_timeout_seconds,omitempty"`
 }
 
+// ToolsJSON mirrors Tools for JSON APIs.
 type ToolsJSON struct {
 	CommandAllowlist  []string               `json:"command_allowlist,omitempty"`
 	SSHConnectTimeout int                    `json:"ssh_connect_timeout,omitempty"`
@@ -680,7 +681,11 @@ func ConfigToJSONDTO(c *Config) *ConfigJSON {
 		AutoDiscover: cloneBoolPtr(c.Rules.AutoDiscover),
 		Systems:      append([]string(nil), c.Rules.Systems...),
 	}
-	out.MCP = MCPJSON{ProjectTrust: c.MCP.ResolvedProjectTrust(), IdleTimeoutSeconds: cloneIntPtr(c.MCP.IdleTimeoutSeconds)}
+	out.MCP = MCPJSON{
+		ProjectTrust:          c.MCP.ResolvedProjectTrust(),
+		DefaultToolPermission: c.MCP.ResolvedDefaultToolPermission(),
+		IdleTimeoutSeconds:    cloneIntPtr(c.MCP.IdleTimeoutSeconds),
+	}
 	out.Tools = ToolsJSON{
 		CommandAllowlist:  append([]string(nil), c.Tools.CommandAllowlist...),
 		SSHConnectTimeout: c.Tools.SSHConnectTimeout,
@@ -971,7 +976,11 @@ func JSONDTOToConfig(j *ConfigJSON, paths Paths) *Config {
 		AutoDiscover: cloneBoolPtr(j.Rules.AutoDiscover),
 		Systems:      append([]string(nil), j.Rules.Systems...),
 	}
-	cfg.MCP = MCP{ProjectTrust: j.MCP.ProjectTrust, IdleTimeoutSeconds: cloneIntPtr(j.MCP.IdleTimeoutSeconds)}
+	cfg.MCP = MCP{
+		ProjectTrust:          j.MCP.ProjectTrust,
+		DefaultToolPermission: j.MCP.DefaultToolPermission,
+		IdleTimeoutSeconds:    cloneIntPtr(j.MCP.IdleTimeoutSeconds),
+	}
 	cfg.Tools = Tools{
 		CommandAllowlist:  append([]string(nil), j.Tools.CommandAllowlist...),
 		SSHConnectTimeout: j.Tools.SSHConnectTimeout,
@@ -1256,6 +1265,10 @@ func ParseAndValidateConfigJSON(data []byte, paths Paths) (*Config, error) {
 // This lets the UI save an edited, redacted config without wiping tokens it never received.
 func ParseConfigJSONPreservingSecrets(data []byte, paths Paths, current *Config) (*Config, error) {
 	j := ConfigJSON{ComputerUse: DefaultComputerUseConfig()}
+	// A settings client predating this field must not silently reset ask to allow.
+	if current != nil {
+		j.MCP.DefaultToolPermission = current.MCP.DefaultToolPermission
+	}
 	// Shadow the read-only field so a client can echo it back without its
 	// contents becoming part of validation or the saved configuration.
 	input := struct {

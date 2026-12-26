@@ -2045,6 +2045,13 @@ export const messagesRu: Record<string, string> = {
     "Запись изменилась в файле после открытия редактора. Закройте его и откройте запись снова, чтобы увидеть, что в ней сейчас.",
   "mcp.error.load": "Не удалось загрузить серверы MCP: {message}",
   "mcp.error.request": "Ошибка запроса MCP: {message}",
+  "mcp.permission.label": "Разрешение для инструментов по умолчанию",
+  "mcp.permission.description":
+    'Если выбрать "Спрашивать", Coddy запросит разрешение перед вызовом инструмента MCP даже в режиме обхода проверок. Сохраните все разделы, чтобы применить настройку. Разрешения для отдельных инструментов сохраняются сразу.',
+  "mcp.permission.allow": "Выполнять",
+  "mcp.permission.ask": "Спрашивать",
+  "mcp.permission.inherit": "По умолчанию ({permission})",
+  "mcp.permission.tool": "Разрешение для {server}__{tool}",
   "mcp.idleTimeout.label": "Таймаут простоя (секунды)",
   "mcp.idleTimeout.description":
     'Сколько времени сервер MCP работает после отключения последней сессии. По умолчанию 300 секунд. Укажите 0, чтобы остановить сервер сразу, или очистите поле, чтобы вернуть значение по умолчанию. Нажмите "Сохранить все разделы".',
@@ -2835,6 +2842,7 @@ export const messagesRu: Record<string, string> = {
   "prompts.optionsAriaLabel": "Варианты {index}",
   "prompts.otherPlaceholder": "Другое…",
   "prompts.otherAriaLabel": "Другое, введите ответ",
+  "prompts.allowOnce": "Разрешить один раз",
   "prompts.allow": "Разрешить",
   "prompts.allowAlways": "Всегда разрешать",
   "prompts.allowSessionBypass": "Без вопросов до конца сессии",

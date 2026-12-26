@@ -14,12 +14,13 @@ const pendingPermissionFileName = "pending_permission.json"
 
 // PendingPermissionRecord is persisted while the agent waits on POST /coddy/sessions/{id}/permission.
 type PendingPermissionRecord struct {
-	Version   int                    `json:"version"`
-	SessionID string                 `json:"sessionId"`
-	ToolCall  acp.PermissionToolCall `json:"toolCall"`
-	Options   []acp.PermissionOption `json:"options"`
-	ToolName  string                 `json:"toolName,omitempty"`
-	ArgsJSON  string                 `json:"argsJson,omitempty"`
+	MCPBinding string                 `json:"mcpBinding,omitempty"`
+	Version    int                    `json:"version"`
+	SessionID  string                 `json:"sessionId"`
+	ToolCall   acp.PermissionToolCall `json:"toolCall"`
+	Options    []acp.PermissionOption `json:"options"`
+	ToolName   string                 `json:"toolName,omitempty"`
+	ArgsJSON   string                 `json:"argsJson,omitempty"`
 }
 
 // WritePendingPermission stores an in-flight permission gate on disk (survives process restart).
@@ -33,12 +34,13 @@ func WritePendingPermission(sessionDir string, params acp.PermissionRequestParam
 		return fmt.Errorf("toolCallId is empty")
 	}
 	rec := PendingPermissionRecord{
-		Version:   1,
-		SessionID: strings.TrimSpace(params.SessionID),
-		ToolCall:  params.ToolCall,
-		Options:   params.Options,
-		ToolName:  strings.TrimSpace(toolName),
-		ArgsJSON:  argsJSON,
+		Version:    1,
+		MCPBinding: params.MCPBinding,
+		SessionID:  strings.TrimSpace(params.SessionID),
+		ToolCall:   params.ToolCall,
+		Options:    params.Options,
+		ToolName:   strings.TrimSpace(toolName),
+		ArgsJSON:   argsJSON,
 	}
 	return writeJSONAtomic(filepath.Join(dir, pendingPermissionFileName), rec)
 }

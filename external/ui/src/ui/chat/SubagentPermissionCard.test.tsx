@@ -155,3 +155,24 @@ test("the card reads in Russian", () => {
     "Субагент «writer» просит разрешение",
   );
 });
+
+test("a background MCP prompt retains its entire masked body and only the offered actions", () => {
+  const text = 'Arguments: {"command":"<masked>","token":"***"}';
+  const mcp = {
+    ...pending,
+    toolCall: {
+      ...pending.toolCall,
+      title: "[subagent writer] Run: files__write",
+      content: [{ type: "content", content: { type: "text", text } }],
+    },
+  };
+  render(
+    <SubagentPermissionCards
+      tasks={[task({ pending_permission: mcp })]}
+      onAnswered={() => {}}
+    />,
+  );
+  expect(screen.getByText("files__write")).toBeTruthy();
+  expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Allow always" })).toBeNull();
+});

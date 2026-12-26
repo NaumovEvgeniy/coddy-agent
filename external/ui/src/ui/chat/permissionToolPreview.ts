@@ -783,6 +783,16 @@ export function buildPermissionToolPreview(
   context?: PermissionToolCallContext | undefined,
 ): PermissionToolPreview {
   const toolName = permissionPromptToolName(payload, context);
+  // The MCP prompt is already masked. Never reconstruct it from the transcript
+  // or extract a command from an arbitrary server's argument object.
+  const promptName = normalizedToolName(payload.toolCall.title);
+  const mcpName = parseMcpToolName(promptName) ? promptName : toolName;
+  if (parseMcpToolName(mcpName)) {
+    return buildToolCallPreview(
+      { title: mcpName },
+      permissionBodyText(payload),
+    );
+  }
   const argsText = context?.argsText || permissionBodyText(payload);
   return buildToolCallPreview(
     { title: toolName, kind: context?.kind, argsText },
